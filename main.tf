@@ -235,6 +235,7 @@ resource "aws_lb_target_group" "ecs" {
 	
 	target_type = "ip"
 	deregistration_delay = 30
+	load_balancing_algorithm_type = "least_outstanding_requests"
 	
 	health_check {
 		healthy_threshold = 3
@@ -671,6 +672,43 @@ resource "aws_appautoscaling_policy" "steakneggs_cpu" {
         value = aws_ecs_service.steakneggs.name
       }
     }
+  }
+}
+
+resource "aws_appautoscaling_policy" "steakneggs_cpu_burst" {
+  name               = "steakneggs-cpu-burst"
+  policy_type        = "StepScaling"
+  service_namespace  = aws_appautoscaling_target.steakneggs.service_namespace
+  resource_id        = aws_appautoscaling_target.steakneggs.resource_id
+  scalable_dimension = aws_appautoscaling_target.steakneggs.scalable_dimension
+
+  step_scaling_policy_configuration {
+    adjustment_type          = "PercentChangeInCapacity"
+    min_adjustment_magnitude = 1
+    cooldown                 = 60
+    metric_aggregation_type  = "Maximum"
+
+    step_adjustment {
+      metric_interval_lower_bound = 0
+      scaling_adjustment          = 100
+    }
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "steakneggs_cpu_burst" {
+  alarm_name          = "steakneggs-cpu-burst"
+  namespace           = "AWS/ECS"
+  metric_name         = "CPUUtilization"
+  statistic           = "Maximum"
+  period              = 60
+  evaluation_periods  = 1
+  threshold           = 90
+  comparison_operator = "GreaterThanThreshold"
+  alarm_actions       = [aws_appautoscaling_policy.steakneggs_cpu_burst.arn]
+
+  dimensions = {
+    ClusterName = aws_ecs_cluster.main.name
+    ServiceName = aws_ecs_service.steakneggs.name
   }
 }
 
