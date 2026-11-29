@@ -39,4 +39,5 @@ pidfile ENV["PIDFILE"] if ENV["PIDFILE"]
 
 after_booted do
   HealthListener.new(port: ENV.fetch("HEALTH_PORT", 3001)).start
+  CpuMetric.start
 end
