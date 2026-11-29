@@ -1,3 +1,4 @@
+=begin
 Rails.application.config.after_initialize do
   next if Rails.env.test?
 
@@ -27,3 +28,4 @@ Rails.application.config.after_initialize do
     end
   end
 end
+=end
