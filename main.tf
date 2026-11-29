@@ -122,6 +122,13 @@ resource "aws_security_group" "ecs" {
 		security_groups = [aws_security_group.alb.id]
 	}
 	
+	ingress {
+		from_port = 3001
+		to_port = 3001
+		protocol = "tcp"
+		security_groups = [aws_security_group.alb.id]
+	}
+	
 	egress {
 		from_port = 0
 		to_port = 0
@@ -518,6 +525,10 @@ resource "aws_ecs_task_definition" "steakneggs" {
       portMappings = [
         {
           containerPort = 3000
+          protocol      = "tcp"
+        },
+        {
+          containerPort = 3001
           protocol      = "tcp"
         }
       ]
