@@ -245,12 +245,13 @@ resource "aws_lb_target_group" "ecs" {
 	load_balancing_algorithm_type = "least_outstanding_requests"
 	
 	health_check {
-		healthy_threshold = 3
-		interval = 30
+		healthy_threshold = 2
+		interval = 10
 		matcher = "200"
 		path = "/"
+		port = "3001"
 		timeout = 5
-		unhealthy_threshold = 10
+		unhealthy_threshold = 3
 	}
 	
 	tags = {
@@ -628,6 +629,7 @@ resource "aws_ecs_service" "steakneggs" {
   desired_count   = 1
   launch_type     = "FARGATE"
   enable_execute_command = true
+  health_check_grace_period_seconds = 120
 
   network_configuration {
     subnets          = [aws_subnet.alb_ecs_public.id, aws_subnet.alb_ecs_public_b.id]
