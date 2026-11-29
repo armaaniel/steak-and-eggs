@@ -1,0 +1,119 @@
+class AutoscaleRun < ApplicationRecord
+  FULL_CAPACITY = 0.99
+
+  def self.ordered
+    order(:started_at)
+  end
+
+  def peak
+    plan.map { |stage| stage['target'] }.max
+  end
+
+  def offered_at(time)
+    elapsed = time - started_at
+    return 0.0 if elapsed.negative?
+
+    rate = stages['start_rate'].to_f
+
+    plan.each do |stage|
+      if elapsed < stage['seconds']
+        return rate + (stage['target'] - rate) * elapsed / stage['seconds']
+      end
+
+      elapsed -= stage['seconds']
+      rate = stage['target'].to_f
+    end
+
+    0.0
+  end
+
+  def minute_rows
+    minutes.map do |minute|
+      at = Time.iso8601(minute['at'])
+      minute.symbolize_keys.merge(at: at, offered: offered_at(at + 30).round(1))
+    end
+  end
+
+  def event_rows
+    events.map { |event| event.symbolize_keys.merge(at: Time.iso8601(event['at'])) }
+  end
+
+  def cpu_point_rows
+    cpu_points.map { |point| point.symbolize_keys.merge(at: Time.iso8601(point['at'])) }
+  end
+
+  def one_task_capacity
+    minute_rows.select { |minute| one_task_serving?(minute) }.filter_map { |minute| minute[:served] }.max
+  end
+
+  def saturated_at
+    capacity = one_task_capacity
+    return nil unless capacity
+
+    elapsed = 0.0
+    rate = stages['start_rate'].to_f
+
+    plan.each do |stage|
+      if stage['target'] > rate && capacity.between?(rate, stage['target'])
+        return started_at + elapsed + (capacity - rate) / (stage['target'] - rate) * stage['seconds']
+      end
+
+      elapsed += stage['seconds']
+      rate = stage['target'].to_f
+    end
+
+    nil
+  end
+
+  def first_scale_out_at
+    event_rows.select { |event| event[:kind] == 'scale' && event[:desired].to_i > 1 && event[:at] >= started_at }.map { |event| event[:at] }.min
+  end
+
+  def full_capacity_at
+    minute_rows.select { |minute| minute[:at] >= started_at && minute[:served].to_f >= peak * FULL_CAPACITY }.map { |minute| minute[:at] }.min
+  end
+
+  def seconds_to_first_scale_out
+    seconds_after_saturation(first_scale_out_at)
+  end
+
+  def seconds_to_full_capacity
+    seconds_after_saturation(full_capacity_at)
+  end
+
+  def kills
+    event_rows.count { |event| event[:kind] == 'kill' }
+  end
+
+  def max_tasks
+    minute_rows.filter_map { |minute| minute[:healthy_max] }.max
+  end
+
+  def total_requests
+    summary['requests']
+  end
+
+  def failed_requests
+    summary['failed']
+  end
+
+  private
+
+  def plan
+    stages['stages'] || []
+  end
+
+  def one_task_serving?(minute)
+    minute[:at] >= started_at &&
+      (minute[:healthy_max] || minute[:healthy]).to_i <= 1 &&
+      minute[:unhealthy].to_i.zero? &&
+      minute[:elb_5xx].to_i.zero?
+  end
+
+  def seconds_after_saturation(time)
+    saturated = saturated_at
+    return nil unless time && saturated
+
+    (time - saturated).round
+  end
+end

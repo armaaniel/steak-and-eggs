@@ -171,6 +171,15 @@ module Types
       argument(:step, Integer, required: false)
       description('infrastructure metric over the window of one run, per second metrics averaged into step second buckets when a step is given')
     end
+
+    field(:autoscale_runs, [Types::AutoscaleRunType], null: false) do
+      description('autoscaling load runs, oldest first, with how fast each one scaled')
+    end
+
+    field(:autoscale_run, Types::AutoscaleRunType) do
+      argument(:run_id, ID)
+      description('one autoscaling run with its minutes, scaling events and 10s cpu')
+    end
     
     def connections
       ActionCable.server.connections.map do |connection|
@@ -302,6 +311,14 @@ module Types
 
     def run_metrics(run_id:, kind:, metric:, step: nil)
       MetricService.for_run(run_id: run_id, kind: kind, metric: metric, step: step&.clamp(1, 300))
+    end
+
+    def autoscale_runs
+      AutoscaleRun.ordered
+    end
+
+    def autoscale_run(run_id:)
+      AutoscaleRun.find_by(run_id: run_id)
     end
 
     private

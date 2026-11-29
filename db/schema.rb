@@ -10,9 +10,24 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_25_223922) do
+ActiveRecord::Schema[8.0].define(version: 2026_11_29_235000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "autoscale_runs", force: :cascade do |t|
+    t.uuid "run_id", null: false
+    t.string "label", null: false
+    t.datetime "started_at", null: false
+    t.datetime "ended_at", null: false
+    t.jsonb "stages", default: {}, null: false
+    t.jsonb "summary", default: {}, null: false
+    t.jsonb "minutes", default: [], null: false
+    t.jsonb "events", default: [], null: false
+    t.jsonb "cpu_points", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["run_id"], name: "index_autoscale_runs_on_run_id", unique: true
+  end
 
   create_table "cable_samples", force: :cascade do |t|
     t.uuid "run_id", null: false
