@@ -14,6 +14,8 @@ if [ -n "${SAMPLE:-}" ]; then
   start_sampler "${OUT}/cpu.log"
 fi
 
+k6 inspect "${SCRIPT_DIR}/http_load_autoscale.js" > "${OUT}/options.json"
+
 sleep $(( 60 - 10#$(date +%S) ))
 START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "k6 start: ${START}"
