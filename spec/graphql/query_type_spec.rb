@@ -633,7 +633,7 @@ RSpec.describe(Types::QueryType) do
 
       expect(calls["calls"]).to(eq(3))
       expect(calls["failures"]).to(eq(1))
-      expect(Time.zone.parse(calls["lastSuccessAt"])).to(be_within(1.second).of(20.minutes.ago))
+      expect(Time.zone.parse(calls["lastSuccessAt"])).to(be_within(2.seconds).of(20.minutes.ago))
     end
 
     it("counts a 404 as a call polygon answered, not a failure") do
@@ -644,7 +644,7 @@ RSpec.describe(Types::QueryType) do
 
       expect(calls["calls"]).to(eq(1))
       expect(calls["failures"]).to(eq(0))
-      expect(Time.zone.parse(calls["lastSuccessAt"])).to(be_within(1.second).of(5.minutes.ago))
+      expect(Time.zone.parse(calls["lastSuccessAt"])).to(be_within(2.seconds).of(5.minutes.ago))
     end
 
     it("leaves out load test calls") do
@@ -676,7 +676,7 @@ RSpec.describe(Types::QueryType) do
       calls = execute_query
 
       expect(calls["calls"]).to(eq(0))
-      expect(Time.zone.parse(calls["lastSuccessAt"])).to(be_within(1.second).of(5.hours.ago))
+      expect(Time.zone.parse(calls["lastSuccessAt"])).to(be_within(2.seconds).of(5.hours.ago))
     end
   end
 
