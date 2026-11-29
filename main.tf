@@ -698,7 +698,7 @@ resource "aws_appautoscaling_policy" "steakneggs_cpu_burst" {
   step_scaling_policy_configuration {
     adjustment_type          = "PercentChangeInCapacity"
     min_adjustment_magnitude = 1
-    cooldown                 = 60
+    cooldown                 = 30
     metric_aggregation_type  = "Maximum"
 
     step_adjustment {
@@ -710,17 +710,16 @@ resource "aws_appautoscaling_policy" "steakneggs_cpu_burst" {
 
 resource "aws_cloudwatch_metric_alarm" "steakneggs_cpu_burst" {
   alarm_name          = "steakneggs-cpu-burst"
-  namespace           = "AWS/ECS"
-  metric_name         = "CPUUtilization"
+  namespace           = "Steakneggs"
+  metric_name         = "CpuPercent"
   statistic           = "Maximum"
-  period              = 60
-  evaluation_periods  = 1
+  period              = 10
+  evaluation_periods  = 2
   threshold           = 90
   comparison_operator = "GreaterThanThreshold"
   alarm_actions       = [aws_appautoscaling_policy.steakneggs_cpu_burst.arn]
 
   dimensions = {
-    ClusterName = aws_ecs_cluster.main.name
     ServiceName = aws_ecs_service.steakneggs.name
   }
 }
