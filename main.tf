@@ -234,6 +234,7 @@ resource "aws_lb_target_group" "ecs" {
 	vpc_id = aws_vpc.steakneggs.id
 	
 	target_type = "ip"
+	deregistration_delay = 30
 	
 	health_check {
 		healthy_threshold = 3
@@ -241,7 +242,7 @@ resource "aws_lb_target_group" "ecs" {
 		matcher = "200"
 		path = "/"
 		timeout = 5
-		unhealthy_threshold = 5
+		unhealthy_threshold = 10
 	}
 	
 	tags = {
@@ -655,8 +656,20 @@ resource "aws_appautoscaling_policy" "steakneggs_cpu" {
     scale_out_cooldown = 60
     scale_in_cooldown  = 300
 
-    predefined_metric_specification {
-      predefined_metric_type = "ECSServiceAverageCPUUtilization"
+    customized_metric_specification {
+      metric_name = "CPUUtilization"
+      namespace   = "AWS/ECS"
+      statistic   = "Maximum"
+
+      dimensions {
+        name  = "ClusterName"
+        value = aws_ecs_cluster.main.name
+      }
+
+      dimensions {
+        name  = "ServiceName"
+        value = aws_ecs_service.steakneggs.name
+      }
     }
   }
 }
