@@ -12,6 +12,8 @@ def metrics_by_minute(results)
   minutes = Hash.new { |hash, minute| hash[minute] = {} }
 
   results.each do |result|
+    next if result['Id'].end_with?('_10s')
+
     result['Timestamps'].zip(result['Values']).each do |timestamp, value|
       minutes[Time.parse(timestamp).utc][result['Id']] = value
     end
@@ -102,11 +104,11 @@ end
 puts
 
 puts('resources')
-puts('minute   min  cpu avg %  cpu max %  mem max %  db cpu %  db credits  db write iops  db conns  cache cpu %')
+puts('minute   min  cpu avg %  cpu max %  app cpu max %  mem max %  db cpu %  db credits  db write iops  db conns  cache cpu %')
 minutes.each do |minute, row|
-  printf("%s  %4s  %9s  %9s  %9s  %8s  %10s  %13s  %8s  %11s\n",
+  printf("%s  %4s  %9s  %9s  %13s  %9s  %8s  %10s  %13s  %8s  %11s\n",
          minute.strftime('%H:%M'), number((minute - start) / 60.0, '%+.0f'),
-         number(row['cpu_avg'], '%.1f'), number(row['cpu_max'], '%.1f'), number(row['memory_max'], '%.1f'),
+         number(row['cpu_avg'], '%.1f'), number(row['cpu_max'], '%.1f'), number(row['app_cpu_max'], '%.1f'), number(row['memory_max'], '%.1f'),
          number(row['db_cpu'], '%.1f'), number(row['db_credits'], '%.1f'), number(row['db_write_iops'], '%.0f'),
          number(row['db_connections']), number(row['cache_cpu'], '%.1f'))
 end

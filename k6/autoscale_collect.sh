@@ -29,10 +29,11 @@ LB_DIMENSIONS="$(jq -nc --arg lb "${LB_DIMENSION}" '[{Name: "LoadBalancer", Valu
 SERVICE_DIMENSIONS="$(jq -nc --arg cluster "${CLUSTER}" --arg service "${SERVICE}" '[{Name: "ClusterName", Value: $cluster}, {Name: "ServiceName", Value: $service}]')"
 DB_DIMENSIONS="$(jq -nc --arg db "${DB}" '[{Name: "DBInstanceIdentifier", Value: $db}]')"
 CACHE_DIMENSIONS="$(jq -nc --arg node "${CACHE_NODE}" '[{Name: "CacheClusterId", Value: $node}]')"
+APP_DIMENSIONS="$(jq -nc --arg service "${SERVICE}" '[{Name: "ServiceName", Value: $service}]')"
 
 query() {
-  jq -n --arg id "$1" --arg namespace "$2" --arg name "$3" --arg stat "$4" --argjson dimensions "$5" \
-    '{Id: $id, MetricStat: {Metric: {Namespace: $namespace, MetricName: $name, Dimensions: $dimensions}, Period: 60, Stat: $stat}}'
+  jq -n --arg id "$1" --arg namespace "$2" --arg name "$3" --arg stat "$4" --argjson dimensions "$5" --argjson period "${6:-60}" \
+    '{Id: $id, MetricStat: {Metric: {Namespace: $namespace, MetricName: $name, Dimensions: $dimensions}, Period: $period, Stat: $stat}}'
 }
 
 {
@@ -55,6 +56,8 @@ query() {
   query db_write_iops AWS/RDS WriteIOPS Average "${DB_DIMENSIONS}"
   query db_connections AWS/RDS DatabaseConnections Maximum "${DB_DIMENSIONS}"
   query cache_cpu AWS/ElastiCache EngineCPUUtilization Maximum "${CACHE_DIMENSIONS}"
+  query app_cpu_max Steakneggs CpuPercent Maximum "${APP_DIMENSIONS}"
+  query app_cpu_10s Steakneggs CpuPercent Maximum "${APP_DIMENSIONS}" 10
 } | jq -s . > "${OUT}/queries.json"
 
 aws cloudwatch get-metric-data --metric-data-queries "file://${OUT}/queries.json" --start-time "${FROM}" --end-time "${TO}" --scan-by TimestampAscending > "${OUT}/metrics.json"
