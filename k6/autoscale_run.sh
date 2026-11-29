@@ -19,7 +19,7 @@ START="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "k6 start: ${START}"
 
 K6_STATUS=0
-caffeinate -i k6 run -e RUN_ID="${RUN_ID}" --secret-source=file="${SECRETS}" --summary-export="${OUT}/k6_summary.json" "${SCRIPT_DIR}/http_load_autoscale.js" || K6_STATUS=$?
+caffeinate -i k6 run -e RUN_ID="${RUN_ID}" --secret-source=file="${SECRETS}" --log-output=file="${OUT}/k6.log" --summary-export="${OUT}/k6_summary.json" "${SCRIPT_DIR}/http_load_autoscale.js" || K6_STATUS=$?
 
 END="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "k6 end: ${END}"
