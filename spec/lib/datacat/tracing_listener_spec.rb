@@ -156,7 +156,7 @@ RSpec.describe(Datacat::TracingListener) do
       row = rows.sole
       expect(row[:spans].size).to(eq(500))
       expect(row[:spans].first[:dropped]).to(eq(102))
-      expect(row[:sql_ms]).to(be >= row[:spans].select { |span| span[:category] == 'sql' }.sum { |span| span[:duration] })
+      expect(row[:sql_ms]).to(be >= row[:spans].select { |span| span[:category] == 'sql' }.sum { |span| span[:duration] }.round(2))
     end
 
     it("stores query time as sql_ms, with app_ms and sql_ms adding up to the duration") do
