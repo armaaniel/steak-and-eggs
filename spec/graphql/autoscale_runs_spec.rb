@@ -6,7 +6,7 @@ RSpec.describe('autoscale runs over graphql') do
 
   def create_run(run_id:, label:, started_at:, minutes:, events: [], cpu_points: [])
     AutoscaleRun.create!(run_id: run_id, label: label, started_at: started_at, ended_at: started_at + 1080, stages: stages,
-                         summary: { 'requests' => 1_055_417, 'failed' => 0 }, minutes: minutes, events: events, cpu_points: cpu_points)
+                         summary: { 'requests' => 1_055_417, 'failed' => 0, 'dropped' => 128_082 }, minutes: minutes, events: events, cpu_points: cpu_points)
   end
 
   def execute(query)
@@ -20,7 +20,8 @@ RSpec.describe('autoscale runs over graphql') do
     create_run(run_id: 'a6a1a205-315c-4fdf-ae15-d3fe7dae25e5', label: '10s cpu signal', started_at: started_at,
                minutes: [{ 'at' => '2026-11-29T23:20:00Z', 'served' => 276.4, 'healthy' => 1, 'healthy_max' => 1, 'p99_ms' => 3795.0, 'elb_5xx' => nil },
                          { 'at' => '2026-11-29T23:25:00Z', 'served' => 1500.0, 'healthy' => 8, 'healthy_max' => 8, 'p99_ms' => 90.0 }],
-               events: [{ 'at' => '2026-11-29T23:20:22Z', 'kind' => 'scale', 'desired' => 2, 'policy' => 'burst' }],
+               events: [{ 'at' => '2026-11-29T23:20:22Z', 'kind' => 'scale', 'desired' => 2, 'policy' => 'burst' },
+                        { 'at' => '2026-11-29T23:22:02Z', 'kind' => 'scale', 'desired' => 4, 'policy' => 'burst' }],
                cpu_points: [{ 'at' => '2026-11-29T23:19:50Z', 'max' => 99.6 }])
   end
 
@@ -31,11 +32,13 @@ RSpec.describe('autoscale runs over graphql') do
   end
 
   it('lists runs oldest first with the numbers the comparison table needs') do
-    runs = execute('{ autoscaleRuns { label kills maxTasks totalRequests failedRequests secondsToFirstScaleOut secondsToFullCapacity } }')['autoscaleRuns']
+    runs = execute('{ autoscaleRuns { label kills maxTasks totalRequests failedRequests droppedRequests servedRequests offeredRequests stepTasks stepGaps secondsBetweenSteps secondsToFirstScaleOut secondsToFullCapacity } }')['autoscaleRuns']
 
     expect(runs.map { |run| run['label'] }).to(eq(['request-count trigger', '10s cpu signal']))
     expect(runs.first).to(include('kills' => 1, 'secondsToFirstScaleOut' => nil, 'secondsToFullCapacity' => nil))
     expect(runs.last).to(include('kills' => 0, 'maxTasks' => 8, 'totalRequests' => 1_055_417, 'failedRequests' => 0))
+    expect(runs.last).to(include('droppedRequests' => 128_082, 'servedRequests' => 1_055_417, 'offeredRequests' => 1_183_499))
+    expect(runs.last).to(include('stepTasks' => [2, 4], 'stepGaps' => [100], 'secondsBetweenSteps' => 100))
     expect(runs.last['secondsToFirstScaleOut']).to(eq((Time.utc(2026, 11, 29, 23, 20, 22) - latest.saturated_at).round))
   end
 
@@ -44,7 +47,7 @@ RSpec.describe('autoscale runs over graphql') do
 
     expect(run['minutes'].first).to(include('at' => '2026-11-29T23:20:00Z', 'served' => 276.4, 'healthy' => 1, 'p99Ms' => 3795.0, 'elb5xx' => nil))
     expect(run['minutes'].first['offered']).to(eq(latest.offered_at(Time.utc(2026, 11, 29, 23, 20, 30)).round(1)))
-    expect(run['events']).to(eq([{ 'at' => '2026-11-29T23:20:22Z', 'kind' => 'scale', 'desired' => 2, 'policy' => 'burst' }]))
+    expect(run['events'].first).to(eq({ 'at' => '2026-11-29T23:20:22Z', 'kind' => 'scale', 'desired' => 2, 'policy' => 'burst' }))
     expect(run['cpuPoints']).to(eq([{ 'at' => '2026-11-29T23:19:50Z', 'max' => 99.6 }]))
   end
 

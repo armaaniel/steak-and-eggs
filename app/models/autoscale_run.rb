@@ -81,6 +81,30 @@ class AutoscaleRun < ApplicationRecord
     seconds_after_saturation(full_capacity_at)
   end
 
+  def scale_outs
+    scales = event_rows.select { |event| event[:kind] == 'scale' && event[:at].between?(started_at, ended_at) }
+
+    scales.each_with_object([]) do |event, steps|
+      steps << event if event[:desired].to_i > (steps.last ? steps.last[:desired].to_i : 1)
+    end
+  end
+
+  def step_tasks
+    scale_outs.map { |event| event[:desired].to_i }
+  end
+
+  def step_gaps
+    scale_outs.each_cons(2).map { |earlier, later| (later[:at] - earlier[:at]).round }
+  end
+
+  def seconds_between_steps
+    gaps = step_gaps.sort
+    return nil if gaps.empty?
+
+    middle = gaps.size / 2
+    gaps.size.odd? ? gaps[middle] : ((gaps[middle - 1] + gaps[middle]) / 2.0).round
+  end
+
   def kills
     event_rows.count { |event| event[:kind] == 'kill' }
   end
@@ -95,6 +119,18 @@ class AutoscaleRun < ApplicationRecord
 
   def failed_requests
     summary['failed']
+  end
+
+  def dropped_requests
+    summary['dropped']
+  end
+
+  def served_requests
+    total_requests && total_requests - failed_requests.to_i
+  end
+
+  def offered_requests
+    total_requests && dropped_requests && total_requests + dropped_requests
   end
 
   private

@@ -78,6 +78,34 @@ RSpec.describe(AutoscaleRun) do
       expect(run.seconds_to_full_capacity).to(be_nil)
     end
 
+    it('steps through each scale-out while the run was going, skipping scale-ins and anything afterwards') do
+      events = [scale(Time.utc(2026, 11, 29, 20, 50, 9), 2), scale(Time.utc(2026, 11, 29, 20, 52, 14), 4),
+                scale(Time.utc(2026, 11, 29, 20, 55, 9), 3), scale(Time.utc(2026, 11, 29, 20, 55, 9), 8),
+                scale(Time.utc(2026, 11, 29, 20, 58, 9), 12), scale(Time.utc(2026, 11, 29, 21, 30), 13)]
+      run = build_run(minutes: minutes, events: events)
+
+      expect(run.step_tasks).to(eq([2, 4, 8, 12]))
+      expect(run.step_gaps).to(eq([125, 175, 180]))
+      expect(run.seconds_between_steps).to(eq(175))
+    end
+
+    it('takes the middle of an even number of step gaps, and has none for a run that scaled once') do
+      even = build_run(minutes: minutes, events: [scale(started_at + 200, 2), scale(started_at + 300, 4), scale(started_at + 480, 8)])
+      once = build_run(minutes: minutes, events: [scale(started_at + 200, 2)])
+
+      expect(even.seconds_between_steps).to(eq(140))
+      expect(once.step_gaps).to(eq([]))
+      expect(once.seconds_between_steps).to(be_nil)
+    end
+
+    it('splits the requests k6 scheduled into served, failed and never sent') do
+      run = build_run(minutes: minutes)
+      run.summary = { 'requests' => 424_207, 'failed' => 2793, 'dropped' => 759_292 }
+
+      expect(run.served_requests).to(eq(421_414))
+      expect(run.offered_requests).to(eq(1_183_499))
+    end
+
     it('counts health check kills but not a scale-in back to one task') do
       events = [scale(Time.utc(2026, 11, 29, 21, 20), 1),
                 { 'at' => Time.utc(2026, 11, 29, 20, 52).iso8601, 'kind' => 'kill', 'task' => 'abf35e6d' }]
