@@ -86,7 +86,7 @@ class AutoscaleRun < ApplicationRecord
   end
 
   def max_tasks
-    minute_rows.filter_map { |minute| minute[:healthy_max] }.max
+    minute_rows.select { |minute| minute[:at].between?(started_at, ended_at) }.filter_map { |minute| minute[:healthy_max] }.max
   end
 
   def total_requests

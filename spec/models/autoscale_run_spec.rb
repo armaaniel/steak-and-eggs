@@ -65,6 +65,12 @@ RSpec.describe(AutoscaleRun) do
       expect(run.peak).to(eq(1500))
     end
 
+    it('counts the most tasks only while the run was going, not a deploy or scale-out afterwards') do
+      run = build_run(minutes: minutes + [minute('21:20', 0.0, 12, 22)])
+
+      expect(run.max_tasks).to(eq(12))
+    end
+
     it('leaves the times empty for a run that never scaled or never reached the peak') do
       run = build_run(minutes: minutes.first(4))
 
