@@ -246,11 +246,11 @@ resource "aws_lb_target_group" "ecs" {
 	
 	health_check {
 		healthy_threshold = 2
-		interval = 10
+		interval = 5
 		matcher = "200"
 		path = "/"
 		port = "3001"
-		timeout = 5
+		timeout = 3
 		unhealthy_threshold = 3
 	}
 	
@@ -698,7 +698,7 @@ resource "aws_appautoscaling_policy" "steakneggs_cpu_burst" {
   step_scaling_policy_configuration {
     adjustment_type          = "PercentChangeInCapacity"
     min_adjustment_magnitude = 1
-    cooldown                 = 30
+    cooldown                 = 0
     metric_aggregation_type  = "Maximum"
 
     step_adjustment {
@@ -714,8 +714,8 @@ resource "aws_cloudwatch_metric_alarm" "steakneggs_cpu_burst" {
   metric_name         = "CpuPercent"
   statistic           = "Maximum"
   period              = 10
-  evaluation_periods  = 2
-  threshold           = 90
+  evaluation_periods  = 1
+  threshold           = 60
   comparison_operator = "GreaterThanThreshold"
   alarm_actions       = [aws_appautoscaling_policy.steakneggs_cpu_burst.arn]
 
