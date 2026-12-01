@@ -13,6 +13,7 @@ module Types
     field(:step_tasks, [Integer], null: false, description: 'desired task count after each scale-out decision')
     field(:step_gaps, [Integer], null: false, description: 'seconds between each scale-out decision and the next')
     field(:seconds_between_steps, Integer, description: 'median of the step gaps')
+    field(:steps, [Types::AutoscaleStepType], null: false, description: 'each scale-out split into phases, from runs whose task records were saved')
     field(:kills, Integer, null: false, description: 'tasks replaced for failing health checks')
     field(:max_tasks, Integer)
     field(:total_requests, Integer)

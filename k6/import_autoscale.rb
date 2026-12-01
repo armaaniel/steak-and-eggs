@@ -68,15 +68,42 @@ def cpu_points(metrics)
   series(metrics, 'app_cpu_10s').sort.map { |at, value| { at: at.iso8601, max: rounded(value) } }
 end
 
+def utc(time)
+  time && Time.parse(time).utc
+end
+
+# each run starts from one task, set by hand, so the count starts at one instead of following earlier runs' activities.
+# a scale-out's tasks are the earliest ones created while its activity ran, so a replacement for a killed task isn't counted
+def with_step_tasks(scales, tasks)
+  desired = 1
+
+  scales.sort_by { |scale| scale[:at] }.map do |scale|
+    added = scale[:desired] - desired
+    desired = scale[:desired]
+    step = scale.except(:ended_at)
+    next step unless added.positive? && scale[:ended_at]
+
+    created = tasks.select { |task| utc(task['createdAt']).between?(scale[:at], scale[:ended_at]) }.sort_by { |task| utc(task['createdAt']) }.first(added)
+    running = created.map { |task| utc(task['startedAt']) }
+    next step if created.empty? || running.any?(&:nil?)
+
+    step.merge(ended_at: scale[:ended_at].iso8601, tasks_created_at: utc(created.first['createdAt']).iso8601, tasks_running_at: running.max.iso8601)
+  end
+end
+
 def events(folder, from, to)
+  tasks = read_json(folder, 'tasks.json') || []
+
   scales = (read_json(folder, 'scaling_activities.json') || {}).fetch('ScalingActivities', []).filter_map do |activity|
     desired = activity['Description'][/Setting desired count to (\d+)/, 1]
     next unless desired && activity['StatusCode'] == 'Successful'
 
-    { at: Time.parse(activity['StartTime']).utc, kind: 'scale', desired: desired.to_i, policy: activity['Cause'].to_s[/triggered policy (\S+)/, 1] }
+    { at: utc(activity['StartTime']), kind: 'scale', desired: desired.to_i, policy: activity['Cause'].to_s[/triggered policy (\S+)/, 1], ended_at: utc(activity['EndTime']) }
   end
 
-  kills = (read_json(folder, 'tasks.json') || []).filter_map do |task|
+  scales = with_step_tasks(scales.select { |scale| scale[:at].between?(from, to) }, tasks)
+
+  kills = tasks.filter_map do |task|
     next unless task['stoppingAt'] && task['stoppedReason'].to_s.include?('failed ELB health checks')
 
     { at: Time.parse(task['stoppingAt']).utc, kind: 'kill', task: task['task'].split('/').last[0, 8] }

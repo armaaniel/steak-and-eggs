@@ -89,6 +89,15 @@ RSpec.describe(AutoscaleRun) do
       expect(run.seconds_between_steps).to(eq(175))
     end
 
+    it('splits each scale-out into scheduling, starting, completing and waiting for the next decision') do
+      decided = Time.utc(2026, 11, 29, 20, 50, 9)
+      timed = scale(decided, 2).merge('tasks_created_at' => (decided + 8).iso8601, 'tasks_running_at' => (decided + 41).iso8601, 'ended_at' => (decided + 66).iso8601)
+      run = build_run(minutes: minutes, events: [timed, scale(decided + 70, 4)])
+
+      expect(run.steps.first).to(eq({ tasks: 2, at: decided, scheduling_seconds: 8, starting_seconds: 33, completing_seconds: 25, waiting_seconds: 4 }))
+      expect(run.steps.last).to(include(tasks: 4, scheduling_seconds: nil, starting_seconds: nil, completing_seconds: nil, waiting_seconds: nil))
+    end
+
     it('takes the middle of an even number of step gaps, and has none for a run that scaled once') do
       even = build_run(minutes: minutes, events: [scale(started_at + 200, 2), scale(started_at + 300, 4), scale(started_at + 480, 8)])
       once = build_run(minutes: minutes, events: [scale(started_at + 200, 2)])

@@ -105,6 +105,24 @@ class AutoscaleRun < ApplicationRecord
     gaps.size.odd? ? gaps[middle] : ((gaps[middle - 1] + gaps[middle]) / 2.0).round
   end
 
+  # each scale-out split into phases, in seconds: until ECS created the tasks, until the slowest was running,
+  # until AWS marked the scale-out complete, and until the next scale-out decision
+  def steps
+    outs = scale_outs
+
+    outs.each_with_index.map do |event, index|
+      created, running, done = %i[tasks_created_at tasks_running_at ended_at].map { |key| seconds_after(event[:at], event[key]) }
+      following = outs[index + 1] && seconds_after(event[:at], outs[index + 1][:at])
+
+      { tasks: event[:desired].to_i,
+        at: event[:at],
+        scheduling_seconds: created,
+        starting_seconds: difference(running, created),
+        completing_seconds: difference(done, running),
+        waiting_seconds: difference(following, done) }
+    end
+  end
+
   def kills
     event_rows.count { |event| event[:kind] == 'kill' }
   end
@@ -144,6 +162,17 @@ class AutoscaleRun < ApplicationRecord
       (minute[:healthy_max] || minute[:healthy]).to_i <= 1 &&
       minute[:unhealthy].to_i.zero? &&
       minute[:elb_5xx].to_i.zero?
+  end
+
+  def seconds_after(from, time)
+    return nil unless time
+
+    time = Time.iso8601(time) if time.is_a?(String)
+    (time - from).round
+  end
+
+  def difference(later, earlier)
+    later && earlier && later - earlier
   end
 
   def seconds_after_saturation(time)

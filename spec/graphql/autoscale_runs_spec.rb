@@ -20,7 +20,8 @@ RSpec.describe('autoscale runs over graphql') do
     create_run(run_id: 'a6a1a205-315c-4fdf-ae15-d3fe7dae25e5', label: '10s cpu signal', started_at: started_at,
                minutes: [{ 'at' => '2026-11-29T23:20:00Z', 'served' => 276.4, 'healthy' => 1, 'healthy_max' => 1, 'p99_ms' => 3795.0, 'elb_5xx' => nil },
                          { 'at' => '2026-11-29T23:25:00Z', 'served' => 1500.0, 'healthy' => 8, 'healthy_max' => 8, 'p99_ms' => 90.0 }],
-               events: [{ 'at' => '2026-11-29T23:20:22Z', 'kind' => 'scale', 'desired' => 2, 'policy' => 'burst' },
+               events: [{ 'at' => '2026-11-29T23:20:22Z', 'kind' => 'scale', 'desired' => 2, 'policy' => 'burst',
+                          'tasks_created_at' => '2026-11-29T23:20:31Z', 'tasks_running_at' => '2026-11-29T23:21:03Z', 'ended_at' => '2026-11-29T23:21:27Z' },
                         { 'at' => '2026-11-29T23:22:02Z', 'kind' => 'scale', 'desired' => 4, 'policy' => 'burst' }],
                cpu_points: [{ 'at' => '2026-11-29T23:19:50Z', 'max' => 99.6 }])
   end
@@ -49,6 +50,13 @@ RSpec.describe('autoscale runs over graphql') do
     expect(run['minutes'].first['offered']).to(eq(latest.offered_at(Time.utc(2026, 11, 29, 23, 20, 30)).round(1)))
     expect(run['events'].first).to(eq({ 'at' => '2026-11-29T23:20:22Z', 'kind' => 'scale', 'desired' => 2, 'policy' => 'burst' }))
     expect(run['cpuPoints']).to(eq([{ 'at' => '2026-11-29T23:19:50Z', 'max' => 99.6 }]))
+  end
+
+  it('splits each scale-out into phases') do
+    steps = execute(%({ autoscaleRun(runId: "#{latest.run_id}") { steps { tasks at schedulingSeconds startingSeconds completingSeconds waitingSeconds } } }))['autoscaleRun']['steps']
+
+    expect(steps.first).to(eq({ 'tasks' => 2, 'at' => '2026-11-29T23:20:22Z', 'schedulingSeconds' => 9, 'startingSeconds' => 32, 'completingSeconds' => 24, 'waitingSeconds' => 35 }))
+    expect(steps.last).to(include('tasks' => 4, 'startingSeconds' => nil, 'waitingSeconds' => nil))
   end
 
   it('is null for a run that was never imported') do
