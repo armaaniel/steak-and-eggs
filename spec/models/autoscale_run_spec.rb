@@ -94,8 +94,16 @@ RSpec.describe(AutoscaleRun) do
       timed = scale(decided, 2).merge('tasks_created_at' => (decided + 8).iso8601, 'tasks_running_at' => (decided + 41).iso8601, 'ended_at' => (decided + 66).iso8601)
       run = build_run(minutes: minutes, events: [timed, scale(decided + 70, 4)])
 
-      expect(run.steps.first).to(eq({ tasks: 2, at: decided, scheduling_seconds: 8, starting_seconds: 33, completing_seconds: 25, waiting_seconds: 4 }))
+      expect(run.steps.first).to(eq({ tasks: 2, at: decided, scheduling_seconds: 8, starting_seconds: 33, completing_seconds: 25, waiting_seconds: 4, running_from_logs: false }))
       expect(run.steps.last).to(include(tasks: 4, scheduling_seconds: nil, starting_seconds: nil, completing_seconds: nil, waiting_seconds: nil))
+    end
+
+    it("says when a step's running time came from the first log line") do
+      decided = Time.utc(2026, 11, 29, 20, 50, 9)
+      recovered = scale(decided, 2).merge('tasks_created_at' => (decided + 7).iso8601, 'tasks_running_at' => (decided + 40).iso8601,
+                                          'ended_at' => (decided + 65).iso8601, 'running_from_logs' => true)
+
+      expect(build_run(minutes: minutes, events: [recovered]).steps.first).to(include(starting_seconds: 33, running_from_logs: true))
     end
 
     it('takes the middle of an even number of step gaps, and has none for a run that scaled once') do

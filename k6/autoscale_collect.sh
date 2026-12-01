@@ -73,12 +73,16 @@ TASKS="$(
   } | jq -r '.taskArns[]' | head -100
 )"
 
+[ -f "${OUT}/tasks.json" ] || echo '[]' > "${OUT}/tasks.json"
+
+# a recollect adds to the tasks the first collect saw instead of replacing them, since ECS forgets stopped tasks after about an hour
 if [ -n "${TASKS}" ]; then
   aws ecs describe-tasks --cluster "${CLUSTER}" --tasks ${TASKS} \
     --query 'tasks[].{task: taskArn, availabilityZone: availabilityZone, createdAt: createdAt, startedAt: startedAt, stoppingAt: stoppingAt, stoppedAt: stoppedAt, lastStatus: lastStatus, stopCode: stopCode, stoppedReason: stoppedReason}' \
-    > "${OUT}/tasks.json"
-else
-  echo '[]' > "${OUT}/tasks.json"
+    > "${OUT}/tasks_latest.json"
+  jq -s 'add | group_by(.task) | map(last)' "${OUT}/tasks.json" "${OUT}/tasks_latest.json" > "${OUT}/tasks_merged.json"
+  mv "${OUT}/tasks_merged.json" "${OUT}/tasks.json"
+  rm "${OUT}/tasks_latest.json"
 fi
 
 ruby "${SCRIPT_DIR}/autoscale_summary.rb" "${OUT}"

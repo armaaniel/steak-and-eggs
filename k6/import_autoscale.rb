@@ -72,6 +72,15 @@ def utc(time)
   time && Time.parse(time).utc
 end
 
+# run 5's tasks.json was overwritten after ECS forgot its tasks, so its step tasks were rebuilt into tasks_from_logs.json
+# from the service events that started them and their first log lines (see the run's evidence folder in the resume repo)
+def read_tasks(folder)
+  tasks = read_json(folder, 'tasks.json') || []
+  known = tasks.map { |task| task['task'].split('/').last }
+
+  tasks + (read_json(folder, 'tasks_from_logs.json') || []).reject { |task| known.include?(task['task']) }
+end
+
 # each run starts from one task, set by hand, so the count starts at one instead of following earlier runs' activities.
 # a scale-out's tasks are the earliest ones created while its activity ran, so a replacement for a killed task isn't counted
 def with_step_tasks(scales, tasks)
@@ -87,12 +96,15 @@ def with_step_tasks(scales, tasks)
     running = created.map { |task| utc(task['startedAt']) }
     next step if created.empty? || running.any?(&:nil?)
 
-    step.merge(ended_at: scale[:ended_at].iso8601, tasks_created_at: utc(created.first['createdAt']).iso8601, tasks_running_at: running.max.iso8601)
+    timings = { ended_at: scale[:ended_at].iso8601, tasks_created_at: utc(created.first['createdAt']).iso8601, tasks_running_at: running.max.iso8601 }
+    timings[:running_from_logs] = true if created.any? { |task| task['source'] == 'logs' }
+
+    step.merge(timings)
   end
 end
 
 def events(folder, from, to)
-  tasks = read_json(folder, 'tasks.json') || []
+  tasks = read_tasks(folder)
 
   scales = (read_json(folder, 'scaling_activities.json') || {}).fetch('ScalingActivities', []).filter_map do |activity|
     desired = activity['Description'][/Setting desired count to (\d+)/, 1]

@@ -53,9 +53,9 @@ RSpec.describe('autoscale runs over graphql') do
   end
 
   it('splits each scale-out into phases') do
-    steps = execute(%({ autoscaleRun(runId: "#{latest.run_id}") { steps { tasks at schedulingSeconds startingSeconds completingSeconds waitingSeconds } } }))['autoscaleRun']['steps']
+    steps = execute(%({ autoscaleRun(runId: "#{latest.run_id}") { steps { tasks at schedulingSeconds startingSeconds completingSeconds waitingSeconds runningFromLogs } } }))['autoscaleRun']['steps']
 
-    expect(steps.first).to(eq({ 'tasks' => 2, 'at' => '2026-11-29T23:20:22Z', 'schedulingSeconds' => 9, 'startingSeconds' => 32, 'completingSeconds' => 24, 'waitingSeconds' => 35 }))
+    expect(steps.first).to(eq({ 'tasks' => 2, 'at' => '2026-11-29T23:20:22Z', 'schedulingSeconds' => 9, 'startingSeconds' => 32, 'completingSeconds' => 24, 'waitingSeconds' => 35, 'runningFromLogs' => false }))
     expect(steps.last).to(include('tasks' => 4, 'startingSeconds' => nil, 'waitingSeconds' => nil))
   end
 

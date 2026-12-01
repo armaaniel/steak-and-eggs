@@ -119,7 +119,8 @@ class AutoscaleRun < ApplicationRecord
         scheduling_seconds: created,
         starting_seconds: difference(running, created),
         completing_seconds: difference(done, running),
-        waiting_seconds: difference(following, done) }
+        waiting_seconds: difference(following, done),
+        running_from_logs: event[:running_from_logs] == true }
     end
   end
 
