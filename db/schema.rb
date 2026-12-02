@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_11_29_235000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_01_220000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -38,6 +38,23 @@ ActiveRecord::Schema[8.0].define(version: 2026_11_29_235000) do
     t.integer "lags", array: true
     t.index ["run_id", "at"], name: "index_cable_samples_on_run_id_and_at"
     t.check_constraint "source::text = ANY (ARRAY['publisher'::character varying, 'client'::character varying]::text[])", name: "valid_cable_source"
+  end
+
+  create_table "concurrency_runs", force: :cascade do |t|
+    t.uuid "run_id", null: false
+    t.string "symbol", null: false
+    t.integer "shares", null: false
+    t.decimal "price", precision: 17, scale: 4, null: false
+    t.decimal "price_after", precision: 17, scale: 4, null: false
+    t.decimal "deposit", precision: 17, scale: 4, null: false
+    t.string "username"
+    t.datetime "started_at", null: false
+    t.datetime "ended_at", null: false
+    t.jsonb "readings", default: {}, null: false
+    t.jsonb "orders", default: [], null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["run_id"], name: "index_concurrency_runs_on_run_id", unique: true
   end
 
   create_table "ingester_samples", force: :cascade do |t|

@@ -29,6 +29,7 @@ Rails.application.routes.draw do
   post('cable_samples', to: 'samples#cable_samples')
   post('run_metrics', to: 'samples#run_metrics')
   post('autoscale_runs', to: 'autoscale_runs#create')
+  post('concurrency_runs', to: 'concurrency_runs#create')
 
   get('/', to: 'system#health')
   mount ActionCable.server => '/cable'

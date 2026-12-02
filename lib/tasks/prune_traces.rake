@@ -27,7 +27,7 @@ trace_sources = lambda do
       UNION ALL
       SELECT (SELECT source FROM traces WHERE source > s.source ORDER BY source LIMIT 1) FROM s WHERE s.source IS NOT NULL
     )
-    SELECT source FROM s WHERE source IS NOT NULL AND source <> 'load'
+    SELECT source FROM s WHERE source IS NOT NULL AND source NOT IN ('load', 'concurrency')
   SQL
 end
 

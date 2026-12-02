@@ -180,6 +180,10 @@ module Types
       argument(:run_id, ID)
       description('one autoscaling run with its minutes, scaling events and 10s cpu')
     end
+
+    field(:concurrency_runs, [Types::ConcurrencyRunType], null: false) do
+      description('concurrency runs, oldest first: simultaneous orders against one account and what it held after')
+    end
     
     def connections
       ActionCable.server.connections.map do |connection|
@@ -319,6 +323,10 @@ module Types
 
     def autoscale_run(run_id:)
       AutoscaleRun.find_by(run_id: run_id)
+    end
+
+    def concurrency_runs
+      ConcurrencyRun.ordered
     end
 
     private
