@@ -10,9 +10,12 @@ class ApplicationController < ActionController::API
 
     @current_user = User.select(:id, :balance).find(id)
 
+  rescue JWT::DecodeError, ActiveRecord::RecordNotFound => e
+    record_error(e)
+    render(json: {error: 'Authentication failed'}, status: 401)
   rescue => e
     report_error(e)
-    render(json: {error: 'Authentication failed'}, status: 401)
+    render(json: {error: 'Service temporarily unavailable'}, status: 503)
   end
 
   private

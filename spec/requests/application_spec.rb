@@ -44,6 +44,17 @@ RSpec.describe("Authentication", type: :request) do
       expect(response).to(have_http_status(401))
     end
 
+    it "returns 503 instead of 401 when the user can't be loaded, so a database failure doesn't log anyone out" do
+      allow(User).to(receive(:select).and_raise(ActiveRecord::ConnectionNotEstablished))
+      allow(Sentry).to(receive(:capture_exception))
+
+      get "/portfoliodata", headers: auth_headers(user)
+
+      expect(response).to(have_http_status(503))
+      expect(JSON.parse(response.body)["error"]).to(eq("Service temporarily unavailable"))
+      expect(Sentry).to(have_received(:capture_exception).with(instance_of(ActiveRecord::ConnectionNotEstablished)))
+    end
+
     context "with a real cache" do
       let(:store) { ActiveSupport::Cache::MemoryStore.new }
 
@@ -130,15 +141,15 @@ RSpec.describe("Request errors", type: :request) do
     expect(payload).to(include(error_class: "MarketService::NotFoundError", sentry_event_id: nil))
   end
 
-  it "records errors rescued in verify_token" do
-    allow(Sentry).to(receive(:capture_exception))
+  it "records a rejected token without reporting it to sentry" do
+    expect(Sentry).not_to(receive(:capture_exception))
 
     token = JWT.encode({ user_id: user.id }, "wrong_secret", 'HS256')
 
     payload = request_payload { get "/portfoliodata", headers: { "authToken" => token } }
 
     expect(response).to(have_http_status(401))
-    expect(payload[:error_class]).to(eq("JWT::VerificationError"))
+    expect(payload).to(include(error_class: "JWT::VerificationError", sentry_event_id: nil))
     expect(payload[:error_location]).to(start_with("app/controllers/application_controller.rb"))
   end
 
