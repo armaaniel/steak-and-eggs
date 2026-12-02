@@ -81,12 +81,13 @@ RSpec.describe("Stocks", type: :request) do
       expect(JSON.parse(response.body)["error"]).to(eq("Invalid quantity"))
     end
 
-    it "returns 402 on insufficient funds" do
+    it "returns 422 on insufficient funds without reporting it to sentry" do
       user.update!(balance: 1)
+      expect(Sentry).not_to(receive(:capture_exception))
 
       post "/stocks/TSLA/buy", params: { quantity: 5 }, headers: headers
 
-      expect(response).to(have_http_status(402))
+      expect(response).to(have_http_status(422))
       expect(JSON.parse(response.body)["error"]).to(eq("Insufficient funds for this transaction"))
     end
 
@@ -138,10 +139,12 @@ RSpec.describe("Stocks", type: :request) do
       expect(JSON.parse(response.body)["error"]).to(eq("Invalid quantity"))
     end
 
-    it "returns 402 on insufficient shares" do
+    it "returns 422 on insufficient shares without reporting it to sentry" do
+      expect(Sentry).not_to(receive(:capture_exception))
+
       post "/stocks/TSLA/sell", params: { quantity: 100 }, headers: headers
 
-      expect(response).to(have_http_status(402))
+      expect(response).to(have_http_status(422))
       expect(JSON.parse(response.body)["error"]).to(eq("Insufficient shares for this transaction"))
     end
 

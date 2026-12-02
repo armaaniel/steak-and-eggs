@@ -18,8 +18,8 @@ class StocksController < ApplicationController
     render(json: data, status: 201)
 
   rescue MarketService::InsufficientFundsError => e
-    report_error(e)
-    render(json: {error: "Insufficient funds for this transaction"}, status: 402)
+    record_error(e)
+    render(json: {error: "Insufficient funds for this transaction"}, status: 422)
   rescue MarketService::NotFoundError => e
     record_error(e)
     render(json: {error: "This stock is no longer listed"}, status: 404)
@@ -37,8 +37,8 @@ class StocksController < ApplicationController
     render(json: data, status: 201)
 
   rescue MarketService::InsufficientSharesError => e
-    report_error(e)
-    render(json: {error: "Insufficient shares for this transaction"}, status: 402)
+    record_error(e)
+    render(json: {error: "Insufficient shares for this transaction"}, status: 422)
   rescue => e
     report_error(e)
     render(json:{error:"Service temporarily unavailable"}, status:503)
