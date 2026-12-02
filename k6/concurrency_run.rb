@@ -5,15 +5,6 @@ require 'net/http'
 require 'securerandom'
 require 'time'
 
-# Fires 50 simultaneous 1-share buys at an account funded for exactly 10 shares, then 50 simultaneous sells,
-# reading the account through the app's own pages after each burst. Every order carries the run id and its own request id,
-# so the import can find its trace. Run it with the market closed, so the price can't move mid-test.
-# The account is kept as evidence; its password is random and never saved, so nobody can sign in to it.
-#
-#   ruby k6/concurrency_run.rb            # against production
-#   API=http://127.0.0.1:3000 ruby k6/concurrency_run.rb
-#   DELETE_ACCOUNT=1 ruby k6/concurrency_run.rb
-
 API = ENV.fetch('API', 'https://www.steakneggs.art')
 SECRETS = File.join(__dir__, 'secrets.txt')
 SYMBOL = 'AAPL'
@@ -74,8 +65,6 @@ def decimal(value)
   BigDecimal(value.to_s)
 end
 
-# the account as its owner sees it: the balance, the position, and every transaction, totalled into a ledger
-# that has to agree with the balance (deposits - withdrawals - buys + sells)
 def account(token, run_id)
   headers = synthetic_headers(run_id)
   balance = decimal(call(:get, '/portfoliodata', token: token, headers: headers).fetch('balance'))
@@ -91,7 +80,6 @@ def account(token, run_id)
               balance: (deposits - withdrawals - buys + sells).to_s('F') } }
 end
 
-# every thread opens its connection first, then they all send at once
 def burst(side, token, run_id)
   ready = Queue.new
   go = Queue.new

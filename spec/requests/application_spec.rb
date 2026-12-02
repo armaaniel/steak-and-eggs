@@ -79,8 +79,6 @@ RSpec.describe("Authentication", type: :request) do
         expect(store.read("user:#{user.id}")).to(be_nil)
       end
 
-      # a cached user let a request that loaded the balance just before another request's trade committed
-      # write that spent balance back after the trade cleared it, so the balance pages showed it for up to 24 hours
       it "shows the balance a trade just left, even after a request that loaded it before the trade committed" do
         user.update!(balance: "355.10")
         loaded_before_the_trade = User.select(:id, :balance).find(user.id)

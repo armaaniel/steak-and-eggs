@@ -105,8 +105,6 @@ class AutoscaleRun < ApplicationRecord
     gaps.size.odd? ? gaps[middle] : ((gaps[middle - 1] + gaps[middle]) / 2.0).round
   end
 
-  # each scale-out split into phases, in seconds: until ECS created the tasks, until the slowest was running,
-  # until AWS marked the scale-out complete, and until the next scale-out decision
   def steps
     outs = scale_outs
 

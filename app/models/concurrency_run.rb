@@ -7,8 +7,6 @@ class ConcurrencyRun < ApplicationRecord
     order(:started_at)
   end
 
-  # when an order started on the server and how it spent its time around the account's row lock, from its trace.
-  # the lock is released when the COMMIT or ROLLBACK is sent, so the hold ends there
   def self.timing(trace)
     started = trace.created_at - (trace.duration / 1000.0)
     spans = trace.spans || []
@@ -55,8 +53,6 @@ class ConcurrencyRun < ApplicationRecord
     rows.map { |order| order[to] }.max - rows.map { |order| order[from] }.min
   end
 
-  # every order on the server's clock, from the moment the first one started, in the order each got the lock.
-  # each one saw the balance and shares the fills before it left
   def in_lock_order(side, rows)
     first = rows.filter_map { |order| order['started_at'] && Time.iso8601(order['started_at']) }.min
     sorted = rows.sort_by { |order| locked_at(order) || Float::INFINITY }

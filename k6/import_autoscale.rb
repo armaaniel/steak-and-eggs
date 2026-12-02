@@ -72,8 +72,6 @@ def utc(time)
   time && Time.parse(time).utc
 end
 
-# run 5's tasks.json was overwritten after ECS forgot its tasks, so its step tasks were rebuilt into tasks_from_logs.json
-# from the service events that started them and their first log lines (see the run's evidence folder in the resume repo)
 def read_tasks(folder)
   tasks = read_json(folder, 'tasks.json') || []
   known = tasks.map { |task| task['task'].split('/').last }
@@ -81,8 +79,6 @@ def read_tasks(folder)
   tasks + (read_json(folder, 'tasks_from_logs.json') || []).reject { |task| known.include?(task['task']) }
 end
 
-# each run starts from one task, set by hand, so the count starts at one instead of following earlier runs' activities.
-# a scale-out's tasks are the earliest ones created while its activity ran, so a replacement for a killed task isn't counted
 def with_step_tasks(scales, tasks)
   desired = 1
 

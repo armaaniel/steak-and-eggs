@@ -8,7 +8,6 @@ class ApplicationController < ActionController::API
     decoded = JWT.decode(token, Rails.application.secret_key_base, true, algorithm: 'HS256')
     id = decoded[0]['user_id']
 
-    # loaded on every request rather than cached, so the balance the pages show never trails a trade that just committed
     @current_user = User.select(:id, :balance).find(id)
 
   rescue => e

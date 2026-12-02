@@ -1,11 +1,6 @@
 require 'json'
 require 'net/http'
 
-# Imports a run that k6/concurrency_run.rb saved. The server finds each order's trace by request id, and traces are
-# written in batches, so if a few aren't there yet it says how many and this waits and tries again.
-#
-#   ruby k6/import_concurrency.rb k6/runs/concurrency-<run id>
-
 SECRETS = File.join(__dir__, 'secrets.txt')
 ATTEMPTS = 6
 WAIT_SECONDS = 5

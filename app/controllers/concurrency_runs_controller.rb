@@ -9,8 +9,6 @@ class ConcurrencyRunsController < ApplicationController
     head(:unprocessable_entity)
   end
 
-  # each order's timing comes from its own trace, found by request id, so the run keeps it after traces are pruned.
-  # traces are written in batches, so a run imported the moment it ends can be missing a few, and the import retries
   def create
     sent = ConcurrencyRun::SIDES.flat_map { |side| @payload["#{side}s"].map { |order| order.merge('side' => side) } }
     traces = Trace.where(run_id: @payload['run_id'], request_id: sent.map { |order| order['request_id'] }).index_by(&:request_id)

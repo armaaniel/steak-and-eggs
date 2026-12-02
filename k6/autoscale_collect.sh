@@ -75,7 +75,6 @@ TASKS="$(
 
 [ -f "${OUT}/tasks.json" ] || echo '[]' > "${OUT}/tasks.json"
 
-# a recollect adds to the tasks the first collect saw instead of replacing them, since ECS forgets stopped tasks after about an hour
 if [ -n "${TASKS}" ]; then
   aws ecs describe-tasks --cluster "${CLUSTER}" --tasks ${TASKS} \
     --query 'tasks[].{task: taskArn, availabilityZone: availabilityZone, createdAt: createdAt, startedAt: startedAt, stoppingAt: stoppingAt, stoppedAt: stoppedAt, lastStatus: lastStatus, stopCode: stopCode, stoppedReason: stoppedReason}' \
