@@ -53,23 +53,18 @@ RSpec.describe("Authentication", type: :request) do
         allow(RedisService).to(receive(:safe_setex))
       end
 
-      it "loads and caches only the user's id and balance, so the password hash never reaches the cache" do
+      it "loads only the user's id and balance, so the password hash is never read" do
         statements = []
         record = ->(*, payload) { statements << payload[:sql] if payload[:name] == "User Load" }
         ActiveSupport::Notifications.subscribed(record, "sql.active_record") do
           get "/portfoliodata", headers: auth_headers(user)
         end
 
-        cached = store.read("user:#{user.id}")
         expect(response).to(have_http_status(200))
         expect(statements).to(eq(['SELECT "users"."id", "users"."balance" FROM "users" WHERE "users"."id" = $1 LIMIT $2']))
-        expect(cached.balance).to(be_a(BigDecimal))
-        expect(cached.balance).to(eq(user.balance))
-        expect(cached.password_digest).to(be_nil)
-        expect(Marshal.dump(cached)).not_to(include(user.password_digest))
       end
 
-      it "answers the next request from the cache without loading the user" do
+      it "loads the user on every request and caches nothing" do
         get "/portfoliodata", headers: auth_headers(user)
 
         loads = []
@@ -80,7 +75,26 @@ RSpec.describe("Authentication", type: :request) do
 
         expect(response).to(have_http_status(200))
         expect(JSON.parse(response.body)["balance"]).to(eq(user.balance.to_s))
-        expect(loads).to(be_empty)
+        expect(loads).to(eq(["User Load"]))
+        expect(store.read("user:#{user.id}")).to(be_nil)
+      end
+
+      # a cached user let a request that loaded the balance just before another request's trade committed
+      # write that spent balance back after the trade cleared it, so the balance pages showed it for up to 24 hours
+      it "shows the balance a trade just left, even after a request that loaded it before the trade committed" do
+        user.update!(balance: "355.10")
+        loaded_before_the_trade = User.select(:id, :balance).find(user.id)
+
+        user.update!(balance: 0)
+        CacheService.invalidate_user(user_id: user.id)
+
+        allow(User).to(receive(:select).with(:id, :balance).and_return(instance_double(ActiveRecord::Relation, find: loaded_before_the_trade)))
+        get "/portfoliodata", headers: auth_headers(user)
+        allow(User).to(receive(:select).and_call_original)
+
+        get "/portfoliodata", headers: auth_headers(user)
+
+        expect(JSON.parse(response.body)["balance"]).to(eq("0.0"))
       end
     end
   end
