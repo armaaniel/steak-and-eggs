@@ -81,6 +81,16 @@ RSpec.describe(MarketService) do
 
       MarketService.buy(symbol: "TSLA", quantity: 10, user_id: user.id)
     end
+    
+    it("allows you to spend all of your money") do
+      user.update!(balance: 1000)
+
+      MarketService.buy(symbol: "TSLA", quantity: 10, user_id: user.id)
+
+      position = Position.find_by(user_id: user.id, symbol: "TSLA")
+      expect(user.reload.balance).to(eq(0))
+      expect(position.shares).to(eq(10))
+    end
   end
   
   describe("sell") do
