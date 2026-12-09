@@ -1,9 +1,11 @@
 import http from 'k6/http'
 import { group } from 'k6'
 import secrets from 'k6/secrets'
+import exec from 'k6/execution'
 import { expect as baseExpect } from 'https://jslib.k6.io/k6-testing/0.6.1/index.js'
 
 const BASE = 'https://www.steakneggs.art'
+const SOURCE = __ENV.SOURCE || 'canary'
 const DEPOSIT = 10000
 const expect = baseExpect.configure({ soft: true, softMode: 'throw' })
 
@@ -19,9 +21,9 @@ const CENT = 0.01
 
 export default async function () {
   const SYNTHETIC_KEY = await secrets.get('synthetic-key')
-  const runId = crypto.randomUUID()
+  const runId = __ENV.RUN_ID || crypto.randomUUID()
 
-  const baseHeaders = { 'Content-Type': 'application/json', 'Synthetic-Key': SYNTHETIC_KEY, 'Synthetic-Run-Id': runId, 'Synthetic-Source': 'canary' }
+  const baseHeaders = { 'Content-Type': 'application/json', 'Synthetic-Key': SYNTHETIC_KEY, 'Synthetic-Run-Id': runId, 'Synthetic-Source': SOURCE }
   let token = ''
   let failed = false
   let buyPrice = 0
@@ -154,6 +156,7 @@ export default async function () {
     })
   } catch (e) {
     failed = true
+    exec.test.fail()
     throw e
   } finally {
 	  const headers = { ...baseHeaders, 'Synthetic-Result': failed ? 'fail' : 'pass' }

@@ -60,6 +60,8 @@ jobs:
     outputs:
       started_at: ${{ steps.ecs.outputs.started_at }}
       live_at: ${{ steps.stable.outputs.live_at }}
+      canary_run_id: ${{ steps.canary.outputs.run_id }}
+      canary_result: ${{ steps.canary.outputs.result }}
     steps:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
@@ -84,6 +86,21 @@ jobs:
         run: |
           aws ecs wait services-stable --cluster steakneggs --services steakneggs
           echo "live_at=$(date -u +%FT%TZ)" >> "$GITHUB_OUTPUT"
+      - name: Run the canary against the new version
+        id: canary
+        env:
+          SYNTHETIC_KEY: ${{ secrets.SYNTHETIC_KEY }}
+        run: |
+          curl -fsSL https://github.com/grafana/k6/releases/download/v2.2.0/k6-v2.2.0-linux-arm64.tar.gz | tar -xz --strip-components=1 -C "$RUNNER_TEMP"
+          RUN_ID=$(cat /proc/sys/kernel/random/uuid)
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          printf 'synthetic-key=%s\n' "$SYNTHETIC_KEY" > "$RUNNER_TEMP/k6.secrets"
+          if "$RUNNER_TEMP/k6" run --quiet --secret-source=file="$RUNNER_TEMP/k6.secrets" -e SOURCE=deploy -e RUN_ID="$RUN_ID" k6/canary.js; then
+            echo "result=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "result=fail" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
 
   report:
     runs-on: ubuntu-24.04
@@ -102,6 +119,8 @@ jobs:
           DEPLOY_RESULT: ${{ needs.deploy.result }}
           DEPLOY_STARTED_AT: ${{ needs.deploy.outputs.started_at }}
           LIVE_AT: ${{ needs.deploy.outputs.live_at }}
+          CANARY_RUN_ID: ${{ needs.deploy.outputs.canary_run_id }}
+          CANARY_RESULT: ${{ needs.deploy.outputs.canary_result }}
         run: |
           jq -n \
             --arg sha "$GITHUB_SHA" \
@@ -114,6 +133,8 @@ jobs:
             --arg deploy_result "$DEPLOY_RESULT" \
             --arg deploy_started_at "$DEPLOY_STARTED_AT" \
             --arg live_at "$LIVE_AT" \
+            --arg canary_run_id "$CANARY_RUN_ID" \
+            --arg canary_result "$CANARY_RESULT" \
             '$ARGS.named | .run_id |= tonumber | .pushed_at |= (if test("^[0-9]+$") then tonumber | todate else . end)' \
           | curl --silent --show-error --fail-with-body --retry 3 --retry-delay 5 \
               --write-out 'DataCat answered %{http_code}\n' \

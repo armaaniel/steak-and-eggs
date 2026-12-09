@@ -33,6 +33,21 @@ RSpec.describe("Tracing", type: :request) do
     expect(children(row[:spans], 'StocksController#buy')).to(include('MarketService.buy'))
   end
 
+  it("tags a canary run after a deploy as its own source, so it stays out of the SLO, and an unrecognised source as unknown") do
+    allow(ENV).to(receive(:[]).and_call_original)
+    allow(ENV).to(receive(:[]).with('SYNTHETIC_KEY').and_return('test-key'))
+    run_id = 'b2f6c1d4-3e5a-4f7b-9c8d-0e1f2a3b4c5d'
+    synthetic = ->(source) { auth_headers(user).merge('Synthetic-Key' => 'test-key', 'Synthetic-Source' => source, 'Synthetic-Run-Id' => run_id, 'Synthetic-Result' => 'pass') }
+
+    deploy, other = traced do
+      post("/stocks/TSLA/buy", params: { quantity: 1 }, headers: synthetic.('deploy'))
+      post("/stocks/TSLA/buy", params: { quantity: 1 }, headers: synthetic.('nightly'))
+    end
+
+    expect(deploy).to(include(source: 'deploy', run_id: run_id, result: 'pass'))
+    expect(other).to(include(source: 'unknown', run_id: run_id))
+  end
+
   it("records the buy's transaction and its one cache delete inside MarketService.buy, with six queries inside the transaction") do
     spans = buy.sole[:spans]
 

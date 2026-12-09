@@ -1,5 +1,5 @@
 class ApplicationController < ActionController::API
-  SYNTHETIC_SOURCES = %w[canary load concurrency].freeze
+  SYNTHETIC_SOURCES = %w[canary load concurrency deploy].freeze
   RESULTS = %w[pass fail].freeze
   def verify_token
     token = request.headers['authToken']
