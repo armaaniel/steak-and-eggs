@@ -57,6 +57,9 @@ jobs:
     concurrency:
       group: deploy-steakneggs
       cancel-in-progress: false
+    outputs:
+      started_at: ${{ steps.ecs.outputs.started_at }}
+      live_at: ${{ steps.stable.outputs.live_at }}
     steps:
       - uses: actions/checkout@v4
       - uses: aws-actions/configure-aws-credentials@v4
@@ -66,11 +69,21 @@ jobs:
           aws-region: us-west-1
       - uses: aws-actions/amazon-ecr-login@v2
       - uses: docker/setup-buildx-action@v3
-      - name: Build, push, and deploy
+      - name: Build and push
         run: |
           IMAGE="${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.us-west-1.amazonaws.com/steakneggs:latest"
           docker buildx build --platform linux/arm64 -t $IMAGE --push .
+      - name: Ask ECS to deploy
+        id: ecs
+        run: |
+          STARTED_AT=$(date -u +%FT%TZ)
           aws ecs update-service --cluster steakneggs --service steakneggs --force-new-deployment
+          echo "started_at=$STARTED_AT" >> "$GITHUB_OUTPUT"
+      - name: Wait until the new version has replaced the old one
+        id: stable
+        run: |
+          aws ecs wait services-stable --cluster steakneggs --services steakneggs
+          echo "live_at=$(date -u +%FT%TZ)" >> "$GITHUB_OUTPUT"
 
   report:
     runs-on: ubuntu-24.04
@@ -87,6 +100,8 @@ jobs:
           SCAN_RESULT: ${{ needs.scan_ruby.result }}
           TEST_RESULT: ${{ needs.test.result }}
           DEPLOY_RESULT: ${{ needs.deploy.result }}
+          DEPLOY_STARTED_AT: ${{ needs.deploy.outputs.started_at }}
+          LIVE_AT: ${{ needs.deploy.outputs.live_at }}
         run: |
           jq -n \
             --arg sha "$GITHUB_SHA" \
@@ -97,6 +112,8 @@ jobs:
             --arg scan_result "$SCAN_RESULT" \
             --arg test_result "$TEST_RESULT" \
             --arg deploy_result "$DEPLOY_RESULT" \
+            --arg deploy_started_at "$DEPLOY_STARTED_AT" \
+            --arg live_at "$LIVE_AT" \
             '$ARGS.named | .run_id |= tonumber | .pushed_at |= (if test("^[0-9]+$") then tonumber | todate else . end)' \
           | curl --silent --show-error --fail-with-body --retry 3 --retry-delay 5 \
               --write-out 'DataCat answered %{http_code}\n' \
