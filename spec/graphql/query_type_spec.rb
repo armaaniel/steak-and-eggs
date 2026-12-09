@@ -999,4 +999,27 @@ RSpec.describe(Types::QueryType) do
       expect(buckets[0].slice("minimum", "maximum", "average")).to(eq({"minimum" => 10.0, "maximum" => 30.0, "average" => 20.0}))
     end
   end
+
+  describe("deploys") do
+    before do
+      Deploy.create!(sha: 'a' * 40, run_id: 48_211_580_670, pushed_at: Time.utc(2026, 12, 8, 20), message: 'record every push to main in a deploys table',
+                     scan_result: 'success', test_result: 'failure', deploy_result: 'skipped')
+      Deploy.create!(sha: 'b' * 40, run_id: 48_216_299_643, pushed_at: Time.utc(2026, 12, 9, 2), committed_at: Time.utc(2026, 12, 9, 1, 59),
+                     scan_result: 'success', test_result: 'success', deploy_result: 'success', live_at: Time.utc(2026, 12, 9, 2, 5), canary_result: 'pass')
+      Deploy.booted('c' * 40, at: Time.utc(2026, 12, 9, 3))
+    end
+
+    it("lists pushes newest first, with a task that booted before CI reported at the top and run ids too large for an Int as strings") do
+      deploys = SteakAndEggsSchema.execute('{ deploys { sha runId status message } }').to_h.dig("data", "deploys")
+
+      expect(deploys.map { |deploy| deploy["status"] }).to(eq(%w[deploying verified held]))
+      expect(deploys.last).to(include("runId" => "48211580670", "message" => 'record every push to main in a deploys table'))
+    end
+
+    it("summarises them as DORA measures") do
+      summary = SteakAndEggsSchema.execute('{ deploySummary { pushes deploys held leadTimeMeasured leadTimeMedian checked changeFailureRate } }').to_h.dig("data", "deploySummary")
+
+      expect(summary).to(eq("pushes" => 2, "deploys" => 1, "held" => 1, "leadTimeMeasured" => 1, "leadTimeMedian" => 360.0, "checked" => 1, "changeFailureRate" => 0.0))
+    end
+  end
 end

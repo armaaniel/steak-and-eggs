@@ -36,6 +36,48 @@ RSpec.describe(Deploy) do
     end
   end
 
+  describe('.summary') do
+    let(:start) { Time.utc(2026, 11, 1, 12) }
+
+    def push(sha, pushed_at, **attributes)
+      Deploy.create!({ sha: sha * 40, pushed_at: pushed_at, scan_result: 'success', test_result: 'success', deploy_result: 'success' }.merge(attributes))
+    end
+
+    before do
+      push('1', start, committed_at: start - 1.minute, test_result: 'failure', deploy_result: 'skipped')
+      push('2', start + 1.day, committed_at: start + 1.day - 1.minute)
+      push('3', start + 2.days, committed_at: start + 2.days - 1.minute, live_at: start + 2.days + 5.minutes, canary_result: 'pass')
+      push('4', start + 3.days, committed_at: start + 3.days - 6.minutes, live_at: start + 3.days + 4.minutes, deploy_result: 'failure', canary_result: 'fail')
+      push('5', start + 3.days + 20.minutes, committed_at: start + 3.days + 19.minutes, live_at: start + 3.days + 25.minutes, canary_result: 'pass')
+      Deploy.booted('6' * 40, at: start + 4.days)
+    end
+
+    it('counts pushes, deploys and held pushes, leaving out a task that booted before CI reported') do
+      summary = Deploy.summary(now: start + 14.days)
+
+      expect(summary).to(include(since: start, pushes: 5, deploys: 4, held: 1, per_week: 2.0))
+    end
+
+    it('measures lead time from commit to the rollout finishing, only where the rollout was recorded') do
+      summary = Deploy.summary(now: start + 14.days)
+
+      expect(summary).to(include(lead_time_measured: 3, lead_time_median: 6.minutes.to_f, lead_time_p90: 10.minutes.to_f))
+    end
+
+    it('counts a change failure when the canary failed after the rollout, and recovery as the time to the next pass') do
+      summary = Deploy.summary(now: start + 14.days)
+
+      expect(summary).to(include(checked: 3, broken: 1, change_failure_rate: 0.333, recovery_median: 21.minutes.to_f))
+    end
+
+    it('has nothing to measure before the first push') do
+      Deploy.delete_all
+
+      expect(Deploy.summary).to(include(since: nil, pushes: 0, deploys: 0, per_week: nil, lead_time_median: nil, lead_time_p90: nil,
+                                        lead_time_measured: 0, change_failure_rate: nil, recovery_median: nil))
+    end
+  end
+
   describe('#status') do
     let(:passed) { { scan_result: 'success', test_result: 'success' } }
 

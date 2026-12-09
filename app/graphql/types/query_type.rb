@@ -184,6 +184,14 @@ module Types
     field(:concurrency_runs, [Types::ConcurrencyRunType], null: false) do
       description('concurrency runs, oldest first: simultaneous orders against one account and what it held after')
     end
+
+    field(:deploys, [Types::DeployType], null: false) do
+      description('pushes to main, newest first, up to 1,000: what CI decided, when the rollout finished, the canary right after it, and when the new task booted')
+    end
+
+    field(:deploy_summary, Types::DeploySummaryType, null: false) do
+      description('the four DORA measures, counted over every recorded push')
+    end
     
     def connections
       ActionCable.server.connections.map do |connection|
@@ -327,6 +335,14 @@ module Types
 
     def concurrency_runs
       ConcurrencyRun.ordered
+    end
+
+    def deploys
+      Deploy.recent
+    end
+
+    def deploy_summary
+      Deploy.summary
     end
 
     private
