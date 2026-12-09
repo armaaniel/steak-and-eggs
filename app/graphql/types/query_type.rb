@@ -42,10 +42,6 @@ module Types
       description("up to limit (default and max #{Trace::LIST_LIMIT}) user and canary traces in the given order (newest first by default), for one route or every route but POST /graphql, inside the bucket when one is given, otherwise over the range")
     end
 
-    field(:connections, [Types::ConnectionsType], null:false) do
-      description('fetch active connections')
-    end
-
     field(:trace_stats, Types::TraceStatsType) do
       argument(:endpoint, String)
       argument(:range, String, required: false)
@@ -193,22 +189,6 @@ module Types
       description('how many pushes were recorded since the first, and how many of them CI held back')
     end
     
-    def connections
-      ActionCable.server.connections.map do |connection|
-        {
-          started_at: connection.instance_variable_get(:@started_at),
-          connection_state: connection.instance_variable_get(:@websocket)&.alive?,
-          subscriptions: connection.subscriptions.identifiers.filter_map do |identifier|
-            parsed = JSON.parse(identifier, symbolize_names: true)
-            next unless parsed[:channel] && parsed[:symbol]
-            parsed
-          rescue JSON::ParserError
-            nil
-          end
-        }
-      end
-    end
-
     def trace_list(endpoint: nil, range: nil, bucket: nil, bucket_end: nil, status: nil, cache: nil, sort: nil, direction: nil, limit: nil)
       Trace.list(endpoint: endpoint, range: range, bucket: bucket, bucket_end: bucket_end, status: status, cache: cache, sort: sort, direction: direction, limit: limit)
     end

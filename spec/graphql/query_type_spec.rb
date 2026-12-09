@@ -477,49 +477,6 @@ RSpec.describe(Types::QueryType) do
     end
   end
 
-  describe("connections") do
-    let(:query) do
-      <<~GQL
-        {
-          connections {
-            startedAt
-            connectionState
-          }
-        }
-      GQL
-    end
-
-    def execute_query
-      SteakAndEggsSchema.execute(query).to_h
-    end
-
-    it("returns an empty array when no connections exist") do
-      allow(ActionCable.server).to(receive(:connections).and_return([]))
-
-      result = execute_query
-      connections = result.dig("data", "connections")
-
-      expect(connections).to(eq([]))
-    end
-
-    it("returns connection details") do
-      started = Time.current
-      connection = double("connection")
-      subscriptions = double("subscriptions", identifiers: [])
-      allow(connection).to(receive(:instance_variable_get).with(:@started_at).and_return(started))
-      allow(connection).to(receive(:instance_variable_get).with(:@websocket).and_return(double(alive?: true)))
-      allow(connection).to(receive(:subscriptions).and_return(subscriptions))
-      allow(ActionCable.server).to(receive(:connections).and_return([connection]))
-
-      result = execute_query
-      connections = result.dig("data", "connections")
-
-      expect(connections.length).to(eq(1))
-      expect(connections[0]["connectionState"]).to(eq("true"))
-      expect(connections[0]["startedAt"]).to(be_present)
-    end
-  end
-
   describe("canary_slo") do
     let(:query) do
       <<~GQL
