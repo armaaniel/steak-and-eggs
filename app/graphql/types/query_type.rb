@@ -190,7 +190,7 @@ module Types
     end
 
     field(:deploy_summary, Types::DeploySummaryType, null: false) do
-      description('the four DORA measures, counted over every recorded push')
+      description('how many pushes were recorded since the first, and how many of them CI held back')
     end
     
     def connections

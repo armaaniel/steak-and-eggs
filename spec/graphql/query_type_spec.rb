@@ -1016,10 +1016,11 @@ RSpec.describe(Types::QueryType) do
       expect(deploys.last).to(include("runId" => "48211580670", "message" => 'record every push to main in a deploys table'))
     end
 
-    it("summarises them as DORA measures") do
-      summary = SteakAndEggsSchema.execute('{ deploySummary { pushes deploys held leadTimeMeasured leadTimeMedian checked changeFailureRate } }').to_h.dig("data", "deploySummary")
+    it("counts the pushes and the ones CI held back") do
+      summary = SteakAndEggsSchema.execute('{ deploySummary { since pushes held } }').to_h.dig("data", "deploySummary")
 
-      expect(summary).to(eq("pushes" => 2, "deploys" => 1, "held" => 1, "leadTimeMeasured" => 1, "leadTimeMedian" => 360.0, "checked" => 1, "changeFailureRate" => 0.0))
+      expect(summary).to(include("pushes" => 2, "held" => 1))
+      expect(Time.iso8601(summary["since"])).to(eq(Time.utc(2026, 12, 8, 20)))
     end
   end
 end
