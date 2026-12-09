@@ -19,7 +19,7 @@ const newPassword = 'pr0be-pass-b2'
 
 const CENT = 0.01
 
-export default async function () {
+async function journey() {
   const SYNTHETIC_KEY = await secrets.get('synthetic-key')
   const runId = __ENV.RUN_ID || crypto.randomUUID()
 
@@ -156,11 +156,19 @@ export default async function () {
     })
   } catch (e) {
     failed = true
-    exec.test.fail()
     throw e
   } finally {
 	  const headers = { ...baseHeaders, 'Synthetic-Result': failed ? 'fail' : 'pass' }
 		if (token) headers.authToken = token
 		http.del(`${BASE}/delete_account`, null, { headers })
 	}
+}
+
+export default async function () {
+  try {
+    await journey()
+  } catch (e) {
+    exec.test.fail()
+    throw e
+  }
 }
