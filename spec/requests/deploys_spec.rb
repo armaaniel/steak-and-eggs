@@ -1,0 +1,89 @@
+require 'rails_helper'
+
+RSpec.describe('Deploys', type: :request) do
+  let(:sha) { '97113a8c2f4e5b6a7d8e9f0a1b2c3d4e5f6a7b8c' }
+  let(:headers) { { 'Synthetic-Key' => 'test-key', 'CONTENT_TYPE' => 'application/json' } }
+  let(:payload) do
+    { sha: sha, run_id: 19_976_014_235, message: "test if marketservice.buy allows you to spend all of your money\n\nbalance 1000, buy 10 at 100",
+      committed_at: '2026-12-07T12:18:40-06:00', pushed_at: '2026-12-07T18:19:02Z',
+      scan_result: 'success', test_result: 'success', deploy_result: 'success',
+      deploy_started_at: '2026-12-07T18:21:30Z', live_at: '2026-12-07T18:23:10Z',
+      canary_run_id: 'b2f6c1d4-3e5a-4f7b-9c8d-0e1f2a3b4c5d', canary_result: 'pass' }
+  end
+
+  before do
+    allow(ENV).to(receive(:[]).and_call_original)
+    allow(ENV).to(receive(:[]).with('SYNTHETIC_KEY').and_return('test-key'))
+  end
+
+  def post_deploy(body = payload, request_headers = headers)
+    post('/deploys', params: body.to_json, headers: request_headers)
+  end
+
+  it('records a push and everything CI learned about it') do
+    post_deploy
+
+    expect(response).to(have_http_status(201))
+    deploy = Deploy.find_by(sha: sha)
+    expect(deploy).to(have_attributes(run_id: 19_976_014_235, scan_result: 'success', test_result: 'success', deploy_result: 'success',
+                                      committed_at: Time.utc(2026, 12, 7, 18, 18, 40), pushed_at: Time.utc(2026, 12, 7, 18, 19, 2),
+                                      deploy_started_at: Time.utc(2026, 12, 7, 18, 21, 30), live_at: Time.utc(2026, 12, 7, 18, 23, 10),
+                                      canary_run_id: 'b2f6c1d4-3e5a-4f7b-9c8d-0e1f2a3b4c5d', canary_result: 'pass'))
+    expect(deploy.status).to(eq('verified'))
+  end
+
+  it('keeps only the subject line of the commit message') do
+    post_deploy
+
+    expect(Deploy.find_by(sha: sha).message).to(eq('test if marketservice.buy allows you to spend all of your money'))
+  end
+
+  it('records a push CI held back, leaving the steps that never ran empty') do
+    post_deploy(payload.merge(test_result: 'failure', deploy_result: 'skipped', deploy_started_at: '', live_at: '', canary_run_id: '', canary_result: ''))
+
+    expect(response).to(have_http_status(201))
+    deploy = Deploy.find_by(sha: sha)
+    expect(deploy).to(have_attributes(deploy_started_at: nil, live_at: nil, canary_run_id: nil, canary_result: nil))
+    expect(deploy.status).to(eq('held'))
+  end
+
+  it('updates the same push when its run is re-run, instead of adding a row') do
+    post_deploy(payload.merge(test_result: 'failure', deploy_result: 'skipped', deploy_started_at: '', live_at: '', canary_result: ''))
+    post_deploy
+
+    expect(Deploy.where(sha: sha).count).to(eq(1))
+    expect(Deploy.find_by(sha: sha).status).to(eq('verified'))
+  end
+
+  it('keeps the boot time when the new task booted before CI reported') do
+    Deploy.booted(sha, at: Time.utc(2026, 12, 7, 18, 22, 5))
+
+    post_deploy
+
+    expect(Deploy.count).to(eq(1))
+    expect(Deploy.find_by(sha: sha)).to(have_attributes(booted_at: Time.utc(2026, 12, 7, 18, 22, 5), test_result: 'success'))
+  end
+
+  it('refuses a request without the synthetic key') do
+    post_deploy(payload, { 'CONTENT_TYPE' => 'application/json' })
+
+    expect(response).to(have_http_status(403))
+    expect(Deploy.count).to(eq(0))
+  end
+
+  it('rejects a payload it cannot trust') do
+    [{ sha: 'abc1234' }, { sha: sha.upcase }, { run_id: 'nope' }, { run_id: nil }, { test_result: 'passed' }, { deploy_result: nil },
+     { pushed_at: '' }, { live_at: 'yesterday' }, { canary_result: 'ok' }, { canary_run_id: 'nope' }].each do |change|
+      post_deploy(payload.merge(change))
+
+      expect(response).to(have_http_status(400), "expected 400 for #{change}")
+    end
+    expect(Deploy.count).to(eq(0))
+  end
+
+  it('rejects a body that is not JSON') do
+    post('/deploys', params: 'not json', headers: headers)
+
+    expect(response).to(have_http_status(400))
+  end
+end

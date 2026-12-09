@@ -30,6 +30,7 @@ Rails.application.routes.draw do
   post('run_metrics', to: 'samples#run_metrics')
   post('autoscale_runs', to: 'autoscale_runs#create')
   post('concurrency_runs', to: 'concurrency_runs#create')
+  post('deploys', to: 'deploys#create')
 
   get('/', to: 'system#health')
   mount ActionCable.server => '/cable'

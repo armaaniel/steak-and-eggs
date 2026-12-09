@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_01_220000) do
+ActiveRecord::Schema[8.0].define(version: 2026_12_08_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -55,6 +55,26 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_01_220000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["run_id"], name: "index_concurrency_runs_on_run_id", unique: true
+  end
+
+  create_table "deploys", force: :cascade do |t|
+    t.string "sha", null: false
+    t.string "message"
+    t.datetime "committed_at"
+    t.datetime "pushed_at"
+    t.bigint "run_id"
+    t.string "scan_result"
+    t.string "test_result"
+    t.string "deploy_result"
+    t.datetime "deploy_started_at"
+    t.datetime "live_at"
+    t.uuid "canary_run_id"
+    t.string "canary_result"
+    t.datetime "booted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["pushed_at"], name: "index_deploys_on_pushed_at"
+    t.index ["sha"], name: "index_deploys_on_sha", unique: true
   end
 
   create_table "ingester_samples", force: :cascade do |t|
