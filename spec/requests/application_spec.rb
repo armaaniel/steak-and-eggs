@@ -175,6 +175,15 @@ RSpec.describe("Application", type: :request) do
       expect(body["status"]).to(eq("ok"))
       expect(body["time"]).to(be_present)
     end
+
+    it "says which commit is running, so a deploy can be checked from outside" do
+      allow(ENV).to(receive(:[]).and_call_original)
+      allow(ENV).to(receive(:[]).with("GIT_SHA").and_return("97113a8c2f4e5b6a7d8e9f0a1b2c3d4e5f6a7b8c"))
+
+      get "/"
+
+      expect(JSON.parse(response.body)["version"]).to(eq("97113a8c2f4e5b6a7d8e9f0a1b2c3d4e5f6a7b8c"))
+    end
   end
 
   describe "catch-all route" do

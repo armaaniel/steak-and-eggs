@@ -1,6 +1,6 @@
 class SystemController < ApplicationController
   def health
-    render(json:{status:'ok', time: Time.current}, status:200)
+    render(json:{status:'ok', time: Time.current, version: ENV['GIT_SHA']}, status:200)
   end
 
   def not_found

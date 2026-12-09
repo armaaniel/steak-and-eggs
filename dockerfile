@@ -14,5 +14,8 @@ RUN bundle install
 
 COPY . .
 
+ARG GIT_SHA
+ENV GIT_SHA=$GIT_SHA
+
 ENTRYPOINT ["./bin/docker-entrypoint"]
 CMD ["./bin/rails", "server"]
