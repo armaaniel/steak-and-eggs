@@ -3,6 +3,7 @@ class DeploysController < ApplicationController
   UUID = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
   JOBS = %w[scan_result test_result deploy_result].freeze
   TIMES = %w[committed_at pushed_at deploy_started_at live_at].freeze
+  STAGE_TIMES = %w[started_at finished_at].freeze
   MESSAGE_LIMIT = 500
 
   before_action(:validate_request)
@@ -13,13 +14,15 @@ class DeploysController < ApplicationController
   end
 
   def create
-    Deploy.report(@payload['sha'],
-                  message: subject_line,
-                  run_id: Integer(@payload['run_id']),
-                  canary_run_id: @payload['canary_run_id'].presence,
-                  canary_result: @payload['canary_result'].presence,
-                  **JOBS.to_h { |key| [key.to_sym, @payload[key]] },
-                  **TIMES.to_h { |key| [key.to_sym, time(key)] })
+    attributes = { message: subject_line,
+                   run_id: Integer(@payload['run_id']),
+                   canary_run_id: @payload['canary_run_id'].presence,
+                   canary_result: @payload['canary_result'].presence,
+                   **JOBS.to_h { |key| [key.to_sym, @payload[key]] },
+                   **TIMES.to_h { |key| [key.to_sym, time(key)] } }
+    attributes[:stages] = stages if @payload.key?('stages')
+
+    Deploy.report(@payload['sha'], attributes)
 
     head(:created)
   end
@@ -43,7 +46,24 @@ class DeploysController < ApplicationController
       (@payload['canary_result'].blank? || Deploy::CANARY_RESULTS.include?(@payload['canary_result'])) &&
       (@payload['canary_run_id'].blank? || @payload['canary_run_id'].to_s.match?(UUID)) &&
       @payload['pushed_at'].present? &&
-      TIMES.all? { |key| @payload[key].blank? || Time.iso8601(@payload[key].to_s) }
+      TIMES.all? { |key| @payload[key].blank? || Time.iso8601(@payload[key].to_s) } &&
+      valid_stages?
+  end
+
+  def valid_stages?
+    given = @payload.fetch('stages', {})
+
+    given.is_a?(Hash) &&
+      (given.keys - Deploy::STAGES).empty? &&
+      given.values.all? do |stage|
+        stage.is_a?(Hash) && Time.iso8601(stage['finished_at'].to_s) >= Time.iso8601(stage['started_at'].to_s)
+      end
+  end
+
+  def stages
+    @payload['stages'].to_h do |name, stage|
+      [name, STAGE_TIMES.to_h { |key| [key, Time.iso8601(stage[key]).utc.iso8601] }]
+    end
   end
 
   def time(key)

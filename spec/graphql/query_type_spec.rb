@@ -973,6 +973,15 @@ RSpec.describe(Types::QueryType) do
       expect(deploys.last).to(include("runId" => "48211580670", "message" => 'record every push to main in a deploys table'))
     end
 
+    it("times each box from the stages CI reported, leaving the ones it didn't empty") do
+      Deploy.find_by(sha: 'b' * 40).update!(stages: { 'scan' => { 'started_at' => '2026-12-09T02:56:56Z', 'finished_at' => '2026-12-09T02:57:09Z' },
+                                                     'canary' => { 'started_at' => '2026-12-09T03:02:04Z', 'finished_at' => '2026-12-09T03:02:08Z' } })
+
+      deploys = SteakAndEggsSchema.execute('{ deploys { sha scanSeconds testSeconds buildSeconds canarySeconds } }').to_h.dig("data", "deploys")
+
+      expect(deploys.find { |deploy| deploy["sha"] == 'b' * 40 }).to(include("scanSeconds" => 13.0, "testSeconds" => nil, "buildSeconds" => nil, "canarySeconds" => 4.0))
+    end
+
     it("counts the pushes and the ones CI held back") do
       summary = SteakAndEggsSchema.execute('{ deploySummary { since pushes held } }').to_h.dig("data", "deploySummary")
 

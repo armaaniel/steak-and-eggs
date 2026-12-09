@@ -106,10 +106,13 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [scan_ruby, test, deploy]
     if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    permissions:
+      actions: read
     steps:
       - name: Record this push on DataCat
         continue-on-error: true
         env:
+          GH_TOKEN: ${{ github.token }}
           SYNTHETIC_KEY: ${{ secrets.SYNTHETIC_KEY }}
           MESSAGE: ${{ github.event.head_commit.message }}
           COMMITTED_AT: ${{ github.event.head_commit.timestamp }}
@@ -122,6 +125,19 @@ jobs:
           CANARY_RUN_ID: ${{ needs.deploy.outputs.canary_run_id }}
           CANARY_RESULT: ${{ needs.deploy.outputs.canary_result }}
         run: |
+          STAGES=$(curl --silent --fail --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H 'Accept: application/vnd.github+json' \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            | jq -c '
+              def span: if . == null or .started_at == null or .completed_at == null then null else {started_at, finished_at: .completed_at} end;
+              def job($name): (.jobs // []) | map(select(.name == $name)) | first;
+              def step($job; $name): job($job) // {} | .steps // [] | map(select(.name == $name)) | first;
+              {scan: (job("scan_ruby") | span), test: (job("test") | span),
+               build: (step("deploy"; "Build and push") | span), canary: (step("deploy"; "Run the canary against the new version") | span)}
+              | with_entries(select(.value != null))') || STAGES='{}'
+          [ -n "$STAGES" ] || STAGES='{}'
+
           jq -n \
             --arg sha "$GITHUB_SHA" \
             --arg run_id "$GITHUB_RUN_ID" \
@@ -135,6 +151,7 @@ jobs:
             --arg live_at "$LIVE_AT" \
             --arg canary_run_id "$CANARY_RUN_ID" \
             --arg canary_result "$CANARY_RESULT" \
+            --argjson stages "$STAGES" \
             '$ARGS.named | .run_id |= tonumber | .pushed_at |= (if test("^[0-9]+$") then tonumber | todate else . end)' \
           | curl --silent --show-error --fail-with-body --retry 3 --retry-delay 5 \
               --write-out 'DataCat answered %{http_code}\n' \

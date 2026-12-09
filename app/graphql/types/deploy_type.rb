@@ -15,5 +15,25 @@ module Types
     field(:canary_result, String, description: 'pass or fail, from the canary run right after the rollout')
     field(:status, String, null: false,
                            description: 'held, build_failed, stuck, not_deployed, deployed, live, verified, broken or deploying, worked out from the columns')
+    field(:scan_seconds, Float, description: 'how long the security scan job took')
+    field(:test_seconds, Float, description: 'how long the test job took, starting Postgres and Redis included')
+    field(:build_seconds, Float, description: 'how long building and pushing the image took')
+    field(:canary_seconds, Float, description: 'how long the canary run after the rollout took')
+
+    def scan_seconds
+      object.stage_seconds('scan')
+    end
+
+    def test_seconds
+      object.stage_seconds('test')
+    end
+
+    def build_seconds
+      object.stage_seconds('build')
+    end
+
+    def canary_seconds
+      object.stage_seconds('canary')
+    end
   end
 end

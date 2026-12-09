@@ -11,6 +11,13 @@ RSpec.describe('Deploys', type: :request) do
       canary_run_id: 'b2f6c1d4-3e5a-4f7b-9c8d-0e1f2a3b4c5d', canary_result: 'pass' }
   end
 
+  let(:stages) do
+    { 'scan' => { 'started_at' => '2026-12-09T02:56:56Z', 'finished_at' => '2026-12-09T02:57:09Z' },
+      'test' => { 'started_at' => '2026-12-09T02:56:57Z', 'finished_at' => '2026-12-09T02:57:38Z' },
+      'build' => { 'started_at' => '2026-12-09T02:57:54Z', 'finished_at' => '2026-12-09T02:59:13Z' },
+      'canary' => { 'started_at' => '2026-12-09T03:02:04Z', 'finished_at' => '2026-12-09T03:02:08Z' } }
+  end
+
   before do
     allow(ENV).to(receive(:[]).and_call_original)
     allow(ENV).to(receive(:[]).with('SYNTHETIC_KEY').and_return('test-key'))
@@ -62,6 +69,33 @@ RSpec.describe('Deploys', type: :request) do
 
     expect(Deploy.count).to(eq(1))
     expect(Deploy.find_by(sha: sha)).to(have_attributes(booted_at: Time.utc(2026, 12, 7, 18, 22, 5), test_result: 'success'))
+  end
+
+  it('stores when each stage started and finished, so the pipeline can time every box') do
+    post_deploy(payload.merge(stages: stages))
+
+    deploy = Deploy.find_by(sha: sha)
+    expect(Deploy::STAGES.to_h { |name| [name, deploy.stage_seconds(name)] }).to(eq('scan' => 13.0, 'test' => 41.0, 'build' => 79.0, 'canary' => 4.0))
+  end
+
+  it('keeps the stage times when the backfill posts the same push without them') do
+    post_deploy(payload.merge(stages: stages))
+    post_deploy
+
+    expect(Deploy.find_by(sha: sha).stage_seconds('test')).to(eq(41.0))
+  end
+
+  it('rejects stage times it cannot trust') do
+    [{ 'deploy' => stages['test'] }, { 'test' => 'fast' }, { 'test' => { 'started_at' => 'soon', 'finished_at' => '2026-12-09T02:57:38Z' } },
+     { 'test' => { 'started_at' => '2026-12-09T02:57:38Z', 'finished_at' => '2026-12-09T02:56:57Z' } }].each do |change|
+      post_deploy(payload.merge(stages: stages.merge(change)))
+
+      expect(response).to(have_http_status(400), "expected 400 for #{change}")
+    end
+
+    post_deploy(payload.merge(stages: 'fast'))
+    expect(response).to(have_http_status(400))
+    expect(Deploy.count).to(eq(0))
   end
 
   it('refuses a request without the synthetic key') do

@@ -1,6 +1,7 @@
 class Deploy < ApplicationRecord
   CI_RESULTS = %w[success failure cancelled skipped].freeze
   CANARY_RESULTS = %w[pass fail].freeze
+  STAGES = %w[scan test build canary].freeze
   LIMIT = 1000
 
   def self.recent
@@ -26,6 +27,13 @@ class Deploy < ApplicationRecord
            on_duplicate: Arel.sql('booted_at = COALESCE(deploys.booted_at, EXCLUDED.booted_at)'))
   rescue => e
     Sentry.capture_exception(e)
+  end
+
+  def stage_seconds(name)
+    stage = stages[name]
+    return nil unless stage
+
+    Time.iso8601(stage['finished_at']) - Time.iso8601(stage['started_at'])
   end
 
   def status
