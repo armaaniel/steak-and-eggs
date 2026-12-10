@@ -33,6 +33,7 @@ Rails.application.routes.draw do
   post('deploys', to: 'deploys#create')
   post('canary/price', to: 'canary#price')
   post('canary/price/received', to: 'canary#received')
+  post('github/webhook', to: 'github_webhooks#create')
 
   get('/', to: 'system#health')
   mount ActionCable.server => '/cable'

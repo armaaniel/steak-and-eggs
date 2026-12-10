@@ -14,7 +14,7 @@ module Types
     field(:canary_run_id, ID)
     field(:canary_result, String, description: 'pass or fail, from the canary run right after the rollout')
     field(:status, String, null: false,
-                           description: 'held, build_failed, stuck, not_deployed, deployed, live, verified, broken or deploying, worked out from the columns')
+                           description: 'checking, held, build_failed, stuck, not_deployed, deployed, deploying, live, verified or broken, worked out from the columns')
     field(:scan_seconds, Float, description: 'how long the security scan job took')
     field(:test_seconds, Float, description: 'how long the test job took, starting Postgres and Redis included')
     field(:build_seconds, Float, description: 'how long building and pushing the image took')

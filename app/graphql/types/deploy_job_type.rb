@@ -2,6 +2,7 @@ module Types
   class DeployJobType < Types::BaseObject
     field(:stage, String, null: false, description: 'scan, test or deploy; the canary is a step of the deploy job')
     field(:id, ID, null: false, description: 'the GitHub Actions job, an ID because it is too large for a GraphQL Int; its log is at /actions/runs/<run id>/job/<id>')
+    field(:status, String, null: false, description: "queued, waiting, in_progress or completed, from GitHub's last word on the job")
     field(:conclusion, String, description: 'success, failure, skipped or cancelled, as GitHub reported it')
     field(:queued_at, GraphQL::Types::ISO8601DateTime, description: 'when the job was ready and started waiting for a runner')
     field(:started_at, GraphQL::Types::ISO8601DateTime, description: 'when a runner picked it up')

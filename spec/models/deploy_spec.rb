@@ -27,6 +27,10 @@ RSpec.describe(Deploy) do
       expect(Deploy.count).to(eq(0))
     end
 
+    it('tells the Deploys page that the push changed') do
+      expect { Deploy.booted(sha, at: Time.utc(2026, 12, 7, 18, 22, 5)) }.to(have_broadcasted_to('deploys').with('sha' => sha))
+    end
+
     it("reports a database error instead of stopping the server's boot") do
       allow(Deploy).to(receive(:upsert).and_raise(ActiveRecord::ConnectionNotEstablished))
       allow(Sentry).to(receive(:capture_exception))
@@ -110,6 +114,12 @@ RSpec.describe(Deploy) do
 
     it('is deploying when the new task booted before CI reported') do
       expect(status(booted_at: Time.current)).to(eq('deploying'))
+    end
+
+    it('is checking while the scan or the tests are still running, then deploying once both passed') do
+      expect(status(pushed_at: Time.current)).to(eq('checking'))
+      expect(status(scan_result: 'success', pushed_at: Time.current)).to(eq('checking'))
+      expect(status(passed)).to(eq('deploying'))
     end
   end
 end

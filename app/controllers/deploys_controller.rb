@@ -9,7 +9,6 @@ class DeploysController < ApplicationController
   CONCLUSIONS = %w[success failure cancelled skipped neutral timed_out action_required].freeze
   STEP_LIMIT = 50
   STEP_NAME_LIMIT = 200
-  MESSAGE_LIMIT = 500
 
   before_action(:validate_request)
 
@@ -19,7 +18,7 @@ class DeploysController < ApplicationController
   end
 
   def create
-    attributes = { message: subject_line,
+    attributes = { message: Deploy.subject(@payload['message']),
                    run_id: Integer(@payload['run_id']),
                    canary_run_id: @payload['canary_run_id'].presence,
                    canary_result: @payload['canary_result'].presence,
@@ -124,9 +123,5 @@ class DeploysController < ApplicationController
 
   def time(key)
     @payload[key].present? ? Time.iso8601(@payload[key]) : nil
-  end
-
-  def subject_line
-    @payload['message'].to_s.lines.first.to_s.strip.truncate(MESSAGE_LIMIT).presence
   end
 end

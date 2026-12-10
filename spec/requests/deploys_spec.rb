@@ -27,6 +27,10 @@ RSpec.describe('Deploys', type: :request) do
     post('/deploys', params: body.to_json, headers: request_headers)
   end
 
+  it('tells the Deploys page that the push changed') do
+    expect { post_deploy }.to(have_broadcasted_to('deploys').with('sha' => sha))
+  end
+
   it('records a push and everything CI learned about it') do
     post_deploy
 

@@ -1011,6 +1011,15 @@ RSpec.describe(Types::QueryType) do
                                              "steps" => [{ "number" => 6, "name" => "Build and push", "seconds" => 72.0 }]))
     end
 
+    it("says how far each job got, calling the final report's jobs completed") do
+      Deploy.find_by(sha: 'b' * 40).update!(jobs: { 'test' => { 'id' => 1, 'conclusion' => 'success', 'steps' => [] },
+                                                   'deploy' => { 'id' => 2, 'status' => 'in_progress', 'conclusion' => nil, 'steps' => [] } })
+
+      jobs = SteakAndEggsSchema.execute("{ deploy(sha: \"#{'b' * 40}\") { jobs { stage status } } }").to_h.dig("data", "deploy", "jobs")
+
+      expect(jobs).to(eq([{ "stage" => "test", "status" => "completed" }, { "stage" => "deploy", "status" => "in_progress" }]))
+    end
+
     it("answers nothing for a push it never recorded, and an empty list of jobs for one recorded before steps were kept") do
       expect(SteakAndEggsSchema.execute("{ deploy(sha: \"#{'f' * 40}\") { sha } }").to_h.dig("data", "deploy")).to(be_nil)
       expect(SteakAndEggsSchema.execute("{ deploy(sha: \"#{'a' * 40}\") { jobs { stage } } }").to_h.dig("data", "deploy", "jobs")).to(eq([]))
