@@ -48,7 +48,7 @@ jobs:
           RAILS_ENV: test
           REDIS_URL: redis://localhost:6379/0
           DATABASE_URL: postgres://postgres:password@localhost:5432/steak_and_eggs_test
-        run: bin/rails db:test:prepare && bundle exec rspec --profile 5
+        run: bin/rails db:test:prepare && bundle exec rspec
 
   deploy:
     runs-on: ubuntu-24.04-arm

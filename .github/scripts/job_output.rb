@@ -6,7 +6,6 @@ module JobOutput
   CONTROL = /[\x00-\x08\x0A-\x1F\x7F]/
   SUMMARY = /\A\d+ examples?, \d+ failures?/
   RSPEC_START = /\A(Failures:\z|An error occurred |While loading )/
-  PROFILE = /\ATop \d+ slowest examples/
   GEM_FRAME = %r{\A\s*# (\./vendor/bundle/|/opt/hostedtoolcache/|/usr/lib/ruby/)}
   BRAKEMAN_CHECKS = /\ARunning \d+ checks/
   BRAKEMAN_START = '== Overview =='
@@ -57,11 +56,10 @@ module JobOutput
     finish = lines.index { |line| line.match?(SUMMARY) }
     return nil unless finish
 
-    before = lines.take(finish)
-    start = before.rindex { |line| line.match?(PROFILE) } || before.rindex { |line| line.start_with?('Finished in ') }
+    start = lines.take(finish).rindex { |line| line.start_with?('Finished in ') }
     return nil unless start
 
-    capped(lines[start..finish])
+    lines[start..finish]
   end
 
   def self.brakeman_report(lines)

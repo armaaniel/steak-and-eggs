@@ -237,39 +237,23 @@ RSpec.describe(JobOutput) do
     EXCERPT
   end
 
-  it("sums up passing tests with rspec's slowest examples, its time and its count") do
+  it("sums up passing tests with rspec's time and its count, without the name of every test") do
     log = github_log(<<~LOG)
-      ##[group]Run bin/rails db:test:prepare && bundle exec rspec --profile 5
+      ##[group]Run bin/rails db:test:prepare && bundle exec rspec
       ##[endgroup]
       MarketService
         .buy
           spends exactly all of the balance
 
-      Top 1 slowest examples (0.43 seconds, 8.4% of total time):
-        Types::QueryType trace_list limits results to 1000
-          0.42916 seconds ./spec/graphql/query_type_spec.rb:235
-
-      Top 1 slowest example groups:
-        prune_traces
-          0.03269 seconds average (0.26151 seconds / 8 examples) ./spec/tasks/prune_traces_spec.rb:4
-
-      Finished in 5.08 seconds (files took 1.12 seconds to load)
-      584 examples, 0 failures
+      Finished in 5.51 seconds (files took 1.74 seconds to load)
+      597 examples, 0 failures
 
       Post job cleanup.
     LOG
 
     expect(JobOutput.cut(log)).to(eq(<<~EXCERPT.chomp))
-      Top 1 slowest examples (0.43 seconds, 8.4% of total time):
-        Types::QueryType trace_list limits results to 1000
-          0.42916 seconds ./spec/graphql/query_type_spec.rb:235
-
-      Top 1 slowest example groups:
-        prune_traces
-          0.03269 seconds average (0.26151 seconds / 8 examples) ./spec/tasks/prune_traces_spec.rb:4
-
-      Finished in 5.08 seconds (files took 1.12 seconds to load)
-      584 examples, 0 failures
+      Finished in 5.51 seconds (files took 1.74 seconds to load)
+      597 examples, 0 failures
     EXCERPT
   end
 
