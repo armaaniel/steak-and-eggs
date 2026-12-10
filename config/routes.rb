@@ -31,6 +31,7 @@ Rails.application.routes.draw do
   post('autoscale_runs', to: 'autoscale_runs#create')
   post('concurrency_runs', to: 'concurrency_runs#create')
   post('deploys', to: 'deploys#create')
+  post('canary/price', to: 'canary#price')
 
   get('/', to: 'system#health')
   mount ActionCable.server => '/cable'

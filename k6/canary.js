@@ -2,9 +2,13 @@ import http from 'k6/http'
 import { group } from 'k6'
 import secrets from 'k6/secrets'
 import exec from 'k6/execution'
+import { WebSocket } from 'k6/websockets'
 import { expect as baseExpect } from 'https://jslib.k6.io/k6-testing/0.6.1/index.js'
 
 const BASE = 'https://www.steakneggs.art'
+const CABLE = 'wss://www.steakneggs.art/cable'
+const ORIGIN = 'https://steakneggs.app'
+const LIVE_PRICE_TIMEOUT = 5000
 const SOURCE = __ENV.SOURCE || 'canary'
 const DEPOSIT = 10000
 const expect = baseExpect.configure({ soft: true, softMode: 'throw' })
@@ -18,6 +22,50 @@ const password = 'pr0be-pass-a1'
 const newPassword = 'pr0be-pass-b2'
 
 const CENT = 0.01
+
+function watchLivePrice(runId, headers) {
+  const symbol = `CANARY-${runId}`
+  const identifier = JSON.stringify({ channel: 'PriceChannel', symbol })
+
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(CABLE, null, { headers: { Origin: ORIGIN } })
+    let publishedAt = 0
+    let outcome = null
+
+    function finish(error, latency) {
+      if (outcome) return
+      outcome = { error, latency }
+      clearTimeout(timer)
+      ws.close()
+    }
+
+    const timer = setTimeout(() => finish(new Error(`no live price arrived on ${symbol} within ${LIVE_PRICE_TIMEOUT}ms`)), LIVE_PRICE_TIMEOUT)
+
+    ws.onmessage = (event) => {
+      const frame = JSON.parse(event.data)
+
+      if (frame.type === 'welcome') {
+        ws.send(JSON.stringify({ command: 'subscribe', identifier }))
+      } else if (frame.type === 'reject_subscription') {
+        finish(new Error(`the price channel rejected the subscription to ${symbol}`))
+      } else if (frame.type === 'confirm_subscription') {
+        publishedAt = Date.now()
+        const res = http.post(`${BASE}/canary/price`, JSON.stringify({ run_id: runId }), { headers })
+        if (res.status !== 202) finish(new Error(`POST /canary/price answered ${res.status}`))
+      } else if (frame.identifier === identifier && frame.message && frame.message.run_id === runId) {
+        finish(null, Date.now() - publishedAt)
+      }
+    }
+
+    ws.onerror = (event) => finish(new Error(`the price socket failed: ${event.error}`))
+
+    ws.onclose = () => {
+      if (outcome === null) reject(new Error('the price socket closed before a live price arrived'))
+      else if (outcome.error) reject(outcome.error)
+      else resolve(outcome.latency)
+    }
+  })
+}
 
 async function journey() {
   const SYNTHETIC_KEY = await secrets.get('synthetic-key')
@@ -68,6 +116,9 @@ async function journey() {
       expect(res.status).toBe(200)
       expect(Number(res.json().price)).toBeGreaterThan(0)
     })
+
+    const livePriceMs = await watchLivePrice(runId, baseHeaders)
+    expect(livePriceMs).toBeLessThan(LIVE_PRICE_TIMEOUT)
 
     group('market data', () => {
       const res = http.get(`${BASE}/stocks/${SYMBOL}/marketdata`, { headers: auth() })
