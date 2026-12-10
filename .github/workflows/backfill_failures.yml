@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: [.github/workflows/backfill_failures.yml]
+    paths: [.github/workflows/backfill_failures.yml, .github/scripts/failure_excerpt.rb, k6/import_deploys.rb]
 
 jobs:
   backfill:

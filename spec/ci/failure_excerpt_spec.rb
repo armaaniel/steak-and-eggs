@@ -95,6 +95,53 @@ RSpec.describe(FailureExcerpt) do
     EXCERPT
   end
 
+  it('starts at the first error when rspec could not load the app, without the frames inside gems') do
+    log = github_log(<<~LOG)
+      ##[group]Run bin/rails db:test:prepare && bundle exec rspec
+      ##[endgroup]
+
+      An error occurred while loading ./spec/services/redis_service_spec.rb.
+      Failure/Error: require_relative '../config/environment'
+
+      SyntaxError:
+        /home/runner/work/steak-and-eggs/steak-and-eggs/app/models/load_sample.rb:12: syntax errors found
+      # ./vendor/bundle/ruby/3.3.0/gems/zeitwerk-2.7.3/lib/zeitwerk/core_ext/kernel.rb:26:in `require'
+      # ./config/environment.rb:5:in `<main>'
+      # ./spec/rails_helper.rb:4:in `require_relative'
+
+      An error occurred while loading ./spec/services/user_service_spec.rb.
+      Failure/Error: require_relative '../config/environment'
+
+      FrozenError:
+        can't modify frozen Array
+      # ./vendor/bundle/ruby/3.3.0/gems/tsort-0.2.0/lib/tsort.rb:418:in `call'
+      # ./config/environment.rb:5:in `<main>'
+
+      Finished in 0.00006 seconds (files took 1.22 seconds to load)
+      0 examples, 0 failures, 2 errors occurred outside of examples
+      ##[error]Process completed with exit code 1.
+    LOG
+
+    expect(FailureExcerpt.cut(log)).to(eq(<<~EXCERPT.chomp))
+      An error occurred while loading ./spec/services/redis_service_spec.rb.
+      Failure/Error: require_relative '../config/environment'
+
+      SyntaxError:
+        /home/runner/work/steak-and-eggs/steak-and-eggs/app/models/load_sample.rb:12: syntax errors found
+      # ./config/environment.rb:5:in `<main>'
+      # ./spec/rails_helper.rb:4:in `require_relative'
+
+      An error occurred while loading ./spec/services/user_service_spec.rb.
+      Failure/Error: require_relative '../config/environment'
+
+      FrozenError:
+        can't modify frozen Array
+      # ./config/environment.rb:5:in `<main>'
+
+      0 examples, 0 failures, 2 errors occurred outside of examples
+    EXCERPT
+  end
+
   it('keeps the first 60 lines of a long failure list and says how many it left out') do
     failures = (1..30).flat_map { |n| ["  #{n}) Deploy records push #{n}", '     Failure/Error: Deploy.report(sha, attributes)', ''] }
     log = github_log([ '##[group]Run bundle exec rspec', '##[endgroup]', 'Failures:', '', *failures,

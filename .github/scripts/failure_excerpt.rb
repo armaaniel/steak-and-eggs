@@ -5,13 +5,15 @@ module FailureExcerpt
   COLOR = /\e\[[\d;?]*[A-Za-z]/
   CONTROL = /[\x00-\x08\x0A-\x1F\x7F]/
   SUMMARY = /\A\d+ examples?, \d+ failures?/
+  RSPEC_START = /\A(Failures:\z|An error occurred )/
+  GEM_FRAME = %r{\A\s*# (\./vendor/bundle/|/opt/hostedtoolcache/|/usr/lib/ruby/)}
 
   def self.cut(log)
     lines = log.dup.force_encoding(Encoding::UTF_8).scrub.delete_prefix("\uFEFF").lines(chomp: true).map { |line| clean(line) }
     error = lines.index { |line| line.start_with?('##[error]') }
     return '' unless error
 
-    step = failed_step(lines.take(error))
+    step = failed_step(lines.take(error)).grep_v(GEM_FRAME)
     excerpt = rspec_failures(step) || [*step.last(LINES), lines[error].delete_prefix('##[error]')]
     excerpt.map { |line| line[0, WIDTH] }.join("\n").strip
   end
@@ -31,7 +33,7 @@ module FailureExcerpt
   end
 
   def self.rspec_failures(step)
-    start = step.index('Failures:')
+    start = step.index { |line| line.match?(RSPEC_START) }
     return nil unless start
 
     rest = step.drop(start)
