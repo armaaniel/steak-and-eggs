@@ -171,7 +171,7 @@ RSpec.describe(JobOutput) do
 
   it("starts a failed scan at Brakeman's overview, with how many checks it ran instead of its progress") do
     log = github_log(<<~LOG)
-      ##[group]Run bundle exec brakeman --no-pager --show-ignored
+      ##[group]Run bundle exec brakeman --no-pager
       ##[endgroup]
       #{brakeman_progress}== Overview ==
 
@@ -200,21 +200,22 @@ RSpec.describe(JobOutput) do
     EXCERPT
   end
 
-  it("sums up a passing scan with Brakeman's overview and what it was told to ignore") do
+  it("sums up a passing scan with Brakeman's overview and how many checks it ran") do
     log = github_log(<<~LOG)
-      ##[group]Run bundle exec brakeman --no-pager --show-ignored
+      ##[group]Run bundle exec brakeman --no-pager
       ##[endgroup]
       #{brakeman_progress}== Overview ==
 
+      Controllers: 11
+      Models: 15
+      Templates: 0
+      Errors: 0
       Security Warnings: 0
-      Ignored Warnings: 1
+
+      == Warning Types ==
+
 
       No warnings found
-
-      == Ignored Warnings ==
-
-      Category: Unmaintained Dependency
-      Message: Support for Rails 8.0.5.1 ended on 2026-11-07
 
       Post job cleanup.
       [command]/usr/bin/git version
@@ -225,15 +226,16 @@ RSpec.describe(JobOutput) do
 
       == Overview ==
 
+      Controllers: 11
+      Models: 15
+      Templates: 0
+      Errors: 0
       Security Warnings: 0
-      Ignored Warnings: 1
+
+      == Warning Types ==
+
 
       No warnings found
-
-      == Ignored Warnings ==
-
-      Category: Unmaintained Dependency
-      Message: Support for Rails 8.0.5.1 ended on 2026-11-07
     EXCERPT
   end
 

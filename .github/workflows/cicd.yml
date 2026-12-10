@@ -17,7 +17,7 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
       - name: Scan for security vulnerabilities
-        run: bundle exec brakeman --no-pager --show-ignored
+        run: bundle exec brakeman --no-pager
 
   test:
     runs-on: ubuntu-24.04
