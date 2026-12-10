@@ -5,7 +5,7 @@ module FailureExcerpt
   COLOR = /\e\[[\d;?]*[A-Za-z]/
   CONTROL = /[\x00-\x08\x0A-\x1F\x7F]/
   SUMMARY = /\A\d+ examples?, \d+ failures?/
-  RSPEC_START = /\A(Failures:\z|An error occurred )/
+  RSPEC_START = /\A(Failures:\z|An error occurred |While loading )/
   GEM_FRAME = %r{\A\s*# (\./vendor/bundle/|/opt/hostedtoolcache/|/usr/lib/ruby/)}
 
   def self.cut(log)

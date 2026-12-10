@@ -95,21 +95,21 @@ RSpec.describe(FailureExcerpt) do
     EXCERPT
   end
 
-  it('starts at the first error when rspec could not load the app, without the frames inside gems') do
+  it('starts at the syntax error that stopped the app loading, not the errors it caused, and drops the frames inside gems') do
     log = github_log(<<~LOG)
       ##[group]Run bin/rails db:test:prepare && bundle exec rspec
       ##[endgroup]
 
-      An error occurred while loading ./spec/services/redis_service_spec.rb.
+      While loading ./spec/graphql/query_type_spec.rb a `raise SyntaxError` occurred, RSpec will now quit.
       Failure/Error: require_relative '../config/environment'
 
       SyntaxError:
-        /home/runner/work/steak-and-eggs/steak-and-eggs/app/models/load_sample.rb:12: syntax errors found
+        /home/runner/work/steak-and-eggs/steak-and-eggs/app/models/load_sample.rb:33: syntax errors found
       # ./vendor/bundle/ruby/3.3.0/gems/zeitwerk-2.7.3/lib/zeitwerk/core_ext/kernel.rb:26:in `require'
       # ./config/environment.rb:5:in `<main>'
       # ./spec/rails_helper.rb:4:in `require_relative'
 
-      An error occurred while loading ./spec/services/user_service_spec.rb.
+      An error occurred while loading ./spec/models/portfolio_record_spec.rb.
       Failure/Error: require_relative '../config/environment'
 
       FrozenError:
@@ -123,15 +123,15 @@ RSpec.describe(FailureExcerpt) do
     LOG
 
     expect(FailureExcerpt.cut(log)).to(eq(<<~EXCERPT.chomp))
-      An error occurred while loading ./spec/services/redis_service_spec.rb.
+      While loading ./spec/graphql/query_type_spec.rb a `raise SyntaxError` occurred, RSpec will now quit.
       Failure/Error: require_relative '../config/environment'
 
       SyntaxError:
-        /home/runner/work/steak-and-eggs/steak-and-eggs/app/models/load_sample.rb:12: syntax errors found
+        /home/runner/work/steak-and-eggs/steak-and-eggs/app/models/load_sample.rb:33: syntax errors found
       # ./config/environment.rb:5:in `<main>'
       # ./spec/rails_helper.rb:4:in `require_relative'
 
-      An error occurred while loading ./spec/services/user_service_spec.rb.
+      An error occurred while loading ./spec/models/portfolio_record_spec.rb.
       Failure/Error: require_relative '../config/environment'
 
       FrozenError:
