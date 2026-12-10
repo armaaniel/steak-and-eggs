@@ -3,15 +3,22 @@ class Deploy < ApplicationRecord
   CANARY_RESULTS = %w[pass fail].freeze
   STAGES = %w[scan test build canary].freeze
   FAILURE_STAGES = %w[scan test deploy canary].freeze
-  FAILURE_LIMIT = 16_000
+  OUTPUT_LIMIT = 16_000
+  JOB_STAGES = %w[scan test deploy].freeze
+  SUMMARY_STAGES = %w[scan test].freeze
+  DETAIL_COLUMNS = %w[jobs summaries].freeze
   LIMIT = 1000
 
   def self.recent
-    order(pushed_at: :desc).limit(LIMIT)
+    without_details.order(pushed_at: :desc).limit(LIMIT)
+  end
+
+  def self.without_details
+    select(column_names - DETAIL_COLUMNS)
   end
 
   def self.summary
-    pushes = where.not(pushed_at: nil).order(:pushed_at).to_a
+    pushes = without_details.where.not(pushed_at: nil).order(:pushed_at).to_a
 
     { since: pushes.first&.pushed_at,
       pushes: pushes.size,
@@ -38,6 +45,20 @@ class Deploy < ApplicationRecord
     Time.iso8601(stage['finished_at']) - Time.iso8601(stage['started_at'])
   end
 
+  def job_details
+    JOB_STAGES.filter_map do |stage|
+      job = jobs[stage]
+      next unless job
+
+      { stage: stage, id: job['id'], conclusion: job['conclusion'],
+        queued_at: parse_time(job['queued_at']), started_at: parse_time(job['started_at']), completed_at: parse_time(job['completed_at']),
+        steps: job['steps'].map do |step|
+          { number: step['number'], name: step['name'], conclusion: step['conclusion'],
+            started_at: parse_time(step['started_at']), completed_at: parse_time(step['completed_at']) }
+        end }
+    end
+  end
+
   def status
     return 'held' if [scan_result, test_result].any? { |result| result && result != 'success' }
     return 'broken' if canary_result == 'fail'
@@ -48,5 +69,11 @@ class Deploy < ApplicationRecord
     return 'deployed' if deploy_result == 'success'
 
     'deploying'
+  end
+
+  private
+
+  def parse_time(value)
+    value && Time.iso8601(value)
   end
 end

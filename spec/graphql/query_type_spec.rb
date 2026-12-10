@@ -991,6 +991,31 @@ RSpec.describe(Types::QueryType) do
                                                                              "testFailure" => "Failures:\n\n  1) MarketService .buy averages the price of a position it adds to"))
     end
 
+    it("serves one push with each job's steps, how long each took and waited, and what the passing jobs printed") do
+      Deploy.find_by(sha: 'b' * 40).update!(
+        summaries: { 'test' => "Finished in 5.08 seconds (files took 1.12 seconds to load)\n584 examples, 0 failures" },
+        jobs: { 'deploy' => { 'id' => 148_841_659_001, 'conclusion' => 'success', 'queued_at' => '2026-12-10T02:17:38Z',
+                              'started_at' => '2026-12-10T02:18:14Z', 'completed_at' => '2026-12-10T02:22:49Z',
+                              'steps' => [{ 'number' => 6, 'name' => 'Build and push', 'conclusion' => 'success',
+                                            'started_at' => '2026-12-10T02:18:24Z', 'completed_at' => '2026-12-10T02:19:36Z' }] },
+                'test' => { 'id' => 148_841_270_571, 'conclusion' => 'success', 'queued_at' => '2026-12-10T02:16:47Z',
+                            'started_at' => '2026-12-10T02:16:51Z', 'completed_at' => '2026-12-10T02:17:37Z', 'steps' => [] } })
+
+      deploy = SteakAndEggsSchema.execute(<<~GRAPHQL, variables: { 'sha' => 'b' * 40 }).to_h.dig("data", "deploy")
+        query($sha: String!) { deploy(sha: $sha) { sha status scanSummary testSummary jobs { stage id queuedSeconds seconds steps { number name seconds } } } }
+      GRAPHQL
+
+      expect(deploy).to(include("status" => "verified", "scanSummary" => nil, "testSummary" => "Finished in 5.08 seconds (files took 1.12 seconds to load)\n584 examples, 0 failures"))
+      expect(deploy["jobs"].map { |job| job["stage"] }).to(eq(%w[test deploy]))
+      expect(deploy["jobs"].last).to(include("id" => "148841659001", "queuedSeconds" => 36.0, "seconds" => 275.0,
+                                             "steps" => [{ "number" => 6, "name" => "Build and push", "seconds" => 72.0 }]))
+    end
+
+    it("answers nothing for a push it never recorded, and an empty list of jobs for one recorded before steps were kept") do
+      expect(SteakAndEggsSchema.execute("{ deploy(sha: \"#{'f' * 40}\") { sha } }").to_h.dig("data", "deploy")).to(be_nil)
+      expect(SteakAndEggsSchema.execute("{ deploy(sha: \"#{'a' * 40}\") { jobs { stage } } }").to_h.dig("data", "deploy", "jobs")).to(eq([]))
+    end
+
     it("counts the pushes and the ones CI held back") do
       summary = SteakAndEggsSchema.execute('{ deploySummary { since pushes held } }').to_h.dig("data", "deploySummary")
 

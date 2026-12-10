@@ -63,6 +63,18 @@ RSpec.describe(Deploy) do
     end
   end
 
+  describe('.recent') do
+    it("leaves each push's steps and summaries out of the list, so listing 1,000 pushes stays small") do
+      Deploy.create!(sha: sha, pushed_at: Time.current, jobs: { 'test' => { 'id' => 1, 'steps' => [] } }, summaries: { 'test' => '584 examples, 0 failures' })
+
+      listed = Deploy.recent.first
+
+      expect(listed.sha).to(eq(sha))
+      expect(listed.has_attribute?(:jobs)).to(be(false))
+      expect(listed.has_attribute?(:summaries)).to(be(false))
+    end
+  end
+
   describe('#status') do
     let(:passed) { { scan_result: 'success', test_result: 'success' } }
 

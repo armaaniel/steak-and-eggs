@@ -17,7 +17,7 @@ jobs:
           ruby-version: .ruby-version
           bundler-cache: true
       - name: Scan for security vulnerabilities
-        run: bundle exec brakeman --no-pager
+        run: bundle exec brakeman --no-pager --show-ignored
 
   test:
     runs-on: ubuntu-24.04
@@ -48,7 +48,7 @@ jobs:
           RAILS_ENV: test
           REDIS_URL: redis://localhost:6379/0
           DATABASE_URL: postgres://postgres:password@localhost:5432/steak_and_eggs_test
-        run: bin/rails db:test:prepare && bundle exec rspec
+        run: bin/rails db:test:prepare && bundle exec rspec --profile 5
 
   deploy:
     runs-on: ubuntu-24.04-arm
@@ -144,19 +144,36 @@ jobs:
               | with_entries(select(.value != null))' jobs.json) || STAGES='{}'
           [ -n "$STAGES" ] || STAGES='{}'
 
+          JOBS=$(jq -c '
+              def details: {id, conclusion, queued_at: .created_at, started_at, completed_at,
+                            steps: [(.steps // [])[] | {number, name, conclusion, started_at, completed_at}]};
+              (.jobs // []) | map(select(.name == "scan_ruby" or .name == "test" or .name == "deploy"))
+              | map({key: {scan_ruby: "scan", test: "test", deploy: "deploy"}[.name], value: details}) | from_entries' jobs.json) || JOBS='{}'
+          [ -n "$JOBS" ] || JOBS='{}'
+
           FAILURES='{}'
-          while IFS=$'\t' read -r stage job_id; do
-            LOG=$(curl --silent --fail --location --retry 5 --retry-all-errors --retry-delay 3 \
+          SUMMARIES='{}'
+          while IFS=$'\t' read -r kind stage job_id; do
+            OUTPUT=$(curl --silent --fail --location --retry 5 --retry-all-errors --retry-delay 3 \
                 -H "Authorization: Bearer $GH_TOKEN" \
                 "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" \
-              | ruby .github/scripts/failure_excerpt.rb) || LOG=''
-            [ -z "$LOG" ] || FAILURES=$(jq -c --arg stage "$stage" --arg log "$LOG" '. + {($stage): $log}' <<< "$FAILURES")
+              | ruby .github/scripts/job_output.rb) || OUTPUT=''
+            if [ -z "$OUTPUT" ]; then
+              continue
+            elif [ "$kind" = failure ]; then
+              FAILURES=$(jq -c --arg stage "$stage" --arg output "$OUTPUT" '. + {($stage): $output}' <<< "$FAILURES")
+            else
+              SUMMARIES=$(jq -c --arg stage "$stage" --arg output "$OUTPUT" '. + {($stage): $output}' <<< "$SUMMARIES")
+            fi
           done < <(jq -r '
-            (.jobs // [])[] | select(.conclusion == "failure")
-            | [(if .name == "scan_ruby" then "scan"
-                elif .name == "test" then "test"
-                elif any(.steps[]?; .name == "Run the canary against the new version" and .conclusion == "failure") then "canary"
-                else "deploy" end), .id]
+            (.jobs // [])[]
+            | (if .name == "scan_ruby" then "scan"
+               elif .name == "test" then "test"
+               elif any(.steps[]?; .name == "Run the canary against the new version" and .conclusion == "failure") then "canary"
+               else "deploy" end) as $stage
+            | if .conclusion == "failure" then ["failure", $stage, .id]
+              elif .conclusion == "success" and ($stage == "scan" or $stage == "test") then ["summary", $stage, .id]
+              else empty end
             | @tsv' jobs.json)
 
           jq -n \
@@ -174,6 +191,8 @@ jobs:
             --arg canary_result "$CANARY_RESULT" \
             --argjson stages "$STAGES" \
             --argjson failures "$FAILURES" \
+            --argjson summaries "$SUMMARIES" \
+            --argjson jobs "$JOBS" \
             '$ARGS.named | .run_id |= tonumber | .pushed_at |= (if test("^[0-9]+$") then tonumber | todate else . end)' \
           | curl --silent --show-error --fail-with-body --retry 3 --retry-delay 5 \
               --write-out 'DataCat answered %{http_code}\n' \

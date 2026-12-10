@@ -1,9 +1,9 @@
 require 'open3'
-require_relative '../../.github/scripts/failure_excerpt'
+require_relative '../../.github/scripts/job_output'
 
-RSpec.describe(FailureExcerpt) do
+RSpec.describe(JobOutput) do
   def github_log(text)
-    "﻿" + text.lines.map { |line| "2026-11-29T22:43:10.1234567Z #{line}" }.join
+    "\uFEFF" + text.lines.map { |line| "2026-11-29T22:43:10.1234567Z #{line}" }.join
   end
 
   let(:test_job) do
@@ -67,7 +67,7 @@ RSpec.describe(FailureExcerpt) do
   end
 
   it("keeps rspec's failures and its count, and drops the timestamps, the setup and the cleanup") do
-    expect(FailureExcerpt.cut(test_job)).to(eq(test_excerpt))
+    expect(JobOutput.cut(test_job)).to(eq(test_excerpt))
   end
 
   it('falls back to the end of the failed step, without its color codes, when there is no rspec output') do
@@ -87,7 +87,7 @@ RSpec.describe(FailureExcerpt) do
       Post job cleanup.
     LOG
 
-    expect(FailureExcerpt.cut(log)).to(eq(<<~EXCERPT.chomp))
+    expect(JobOutput.cut(log)).to(eq(<<~EXCERPT.chomp))
       bundle install
       Fetching gem metadata from https://rubygems.org/
       Net::HTTPServiceUnavailable: 503 Service Unavailable
@@ -122,7 +122,7 @@ RSpec.describe(FailureExcerpt) do
       ##[error]Process completed with exit code 1.
     LOG
 
-    expect(FailureExcerpt.cut(log)).to(eq(<<~EXCERPT.chomp))
+    expect(JobOutput.cut(log)).to(eq(<<~EXCERPT.chomp))
       While loading ./spec/graphql/query_type_spec.rb a `raise SyntaxError` occurred, RSpec will now quit.
       Failure/Error: require_relative '../config/environment'
 
@@ -147,18 +147,138 @@ RSpec.describe(FailureExcerpt) do
     log = github_log([ '##[group]Run bundle exec rspec', '##[endgroup]', 'Failures:', '', *failures,
                        'Finished in 2 seconds', '573 examples, 573 failures', '##[error]Process completed with exit code 1.' ].join("\n"))
 
-    excerpt = FailureExcerpt.cut(log).lines(chomp: true)
+    excerpt = JobOutput.cut(log).lines(chomp: true)
 
     expect(excerpt.size).to(eq(62))
     expect(excerpt.last(2)).to(eq(['... 32 more lines', '573 examples, 573 failures']))
   end
 
-  it('returns nothing for a job that did not fail') do
-    expect(FailureExcerpt.cut(github_log("##[group]Run bundle exec rspec\n##[endgroup]\n573 examples, 0 failures\n"))).to(eq(''))
+  let(:brakeman_progress) do
+    <<~LOG
+      Brakeman v8.0.6
+      Loading scanner...
+      Parsing files...
+      Running 79 checks in parallel...
+      Generating report...
+
+      == Brakeman Report ==
+
+      Rails Version: 8.0.5.1
+      Checks Run: BasicAuth, BasicAuthTimingAttack, CSRFTokenForgeryCVE, ContentTag
+
+    LOG
+  end
+
+  it("starts a failed scan at Brakeman's overview, with how many checks it ran instead of its progress") do
+    log = github_log(<<~LOG)
+      ##[group]Run bundle exec brakeman --no-pager --show-ignored
+      ##[endgroup]
+      #{brakeman_progress}== Overview ==
+
+      Security Warnings: 1
+
+      == Warnings ==
+
+      Category: SQL Injection
+      File: app/models/trace.rb
+      Line: 54
+      ##[error]Process completed with exit code 3.
+    LOG
+
+    expect(JobOutput.cut(log)).to(eq(<<~EXCERPT.chomp))
+      Running 79 checks in parallel...
+
+      == Overview ==
+
+      Security Warnings: 1
+
+      == Warnings ==
+
+      Category: SQL Injection
+      File: app/models/trace.rb
+      Line: 54
+    EXCERPT
+  end
+
+  it("sums up a passing scan with Brakeman's overview and what it was told to ignore") do
+    log = github_log(<<~LOG)
+      ##[group]Run bundle exec brakeman --no-pager --show-ignored
+      ##[endgroup]
+      #{brakeman_progress}== Overview ==
+
+      Security Warnings: 0
+      Ignored Warnings: 1
+
+      No warnings found
+
+      == Ignored Warnings ==
+
+      Category: Unmaintained Dependency
+      Message: Support for Rails 8.0.5.1 ended on 2026-11-07
+
+      Post job cleanup.
+      [command]/usr/bin/git version
+    LOG
+
+    expect(JobOutput.cut(log)).to(eq(<<~EXCERPT.chomp))
+      Running 79 checks in parallel...
+
+      == Overview ==
+
+      Security Warnings: 0
+      Ignored Warnings: 1
+
+      No warnings found
+
+      == Ignored Warnings ==
+
+      Category: Unmaintained Dependency
+      Message: Support for Rails 8.0.5.1 ended on 2026-11-07
+    EXCERPT
+  end
+
+  it("sums up passing tests with rspec's slowest examples, its time and its count") do
+    log = github_log(<<~LOG)
+      ##[group]Run bin/rails db:test:prepare && bundle exec rspec --profile 5
+      ##[endgroup]
+      MarketService
+        .buy
+          spends exactly all of the balance
+
+      Top 1 slowest examples (0.43 seconds, 8.4% of total time):
+        Types::QueryType trace_list limits results to 1000
+          0.42916 seconds ./spec/graphql/query_type_spec.rb:235
+
+      Top 1 slowest example groups:
+        prune_traces
+          0.03269 seconds average (0.26151 seconds / 8 examples) ./spec/tasks/prune_traces_spec.rb:4
+
+      Finished in 5.08 seconds (files took 1.12 seconds to load)
+      584 examples, 0 failures
+
+      Post job cleanup.
+    LOG
+
+    expect(JobOutput.cut(log)).to(eq(<<~EXCERPT.chomp))
+      Top 1 slowest examples (0.43 seconds, 8.4% of total time):
+        Types::QueryType trace_list limits results to 1000
+          0.42916 seconds ./spec/graphql/query_type_spec.rb:235
+
+      Top 1 slowest example groups:
+        prune_traces
+          0.03269 seconds average (0.26151 seconds / 8 examples) ./spec/tasks/prune_traces_spec.rb:4
+
+      Finished in 5.08 seconds (files took 1.12 seconds to load)
+      584 examples, 0 failures
+    EXCERPT
+  end
+
+  it('returns nothing for a job with neither a failure nor a summary to show') do
+    expect(JobOutput.cut(github_log("##[group]Run actions/checkout@v4\n##[endgroup]\nSyncing repository: armaaniel/steak-and-eggs\n"))).to(eq(''))
   end
 
   it('reads the log from stdin when the report job runs it') do
-    stdout, status = Open3.capture2(RbConfig.ruby, File.expand_path('../../.github/scripts/failure_excerpt.rb', __dir__), stdin_data: test_job)
+    stdout, status = Open3.capture2(RbConfig.ruby, File.expand_path('../../.github/scripts/job_output.rb', __dir__), stdin_data: test_job)
 
     expect(status).to(be_success)
     expect(stdout.chomp).to(eq(test_excerpt))

@@ -185,6 +185,11 @@ module Types
       description('pushes to main, newest first, up to 1,000: what CI decided, when the rollout finished, the canary right after it, and when the new task booted')
     end
 
+    field(:deploy, Types::DeployDetailsType) do
+      argument(:sha, String)
+      description('one push by its full commit sha, with the steps of each job and what the scan and tests printed when they passed')
+    end
+
     field(:deploy_summary, Types::DeploySummaryType, null: false) do
       description('how many pushes were recorded since the first, and how many of them CI held back')
     end
@@ -319,6 +324,10 @@ module Types
 
     def deploys
       Deploy.recent
+    end
+
+    def deploy(sha:)
+      Deploy.find_by(sha: sha)
     end
 
     def deploy_summary

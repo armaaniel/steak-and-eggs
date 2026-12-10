@@ -125,8 +125,64 @@ RSpec.describe('Deploys', type: :request) do
   end
 
   it('rejects failures it cannot trust') do
-    [{ 'build' => 'boom' }, { 'test' => ['boom'] }, { 'test' => nil }, { 'test' => 'x' * (Deploy::FAILURE_LIMIT + 1) }, 'boom'].each do |given|
+    [{ 'build' => 'boom' }, { 'test' => ['boom'] }, { 'test' => nil }, { 'test' => 'x' * (Deploy::OUTPUT_LIMIT + 1) }, 'boom'].each do |given|
       post_deploy(payload.merge(failures: given))
+
+      expect(response).to(have_http_status(400), "expected 400 for #{given.to_s[0, 40]}")
+    end
+    expect(Deploy.count).to(eq(0))
+  end
+
+  let(:jobs) do
+    { 'test' => { 'id' => 148_841_270_571, 'conclusion' => 'success', 'queued_at' => '2026-12-09T20:16:47-06:00',
+                  'started_at' => '2026-12-09T20:16:51-06:00', 'completed_at' => '2026-12-09T20:17:37-06:00',
+                  'steps' => [{ 'number' => 2, 'name' => 'Initialize containers', 'conclusion' => 'success',
+                                'started_at' => '2026-12-09T20:16:52-06:00', 'completed_at' => '2026-12-09T20:17:15-06:00' },
+                              { 'number' => 5, 'name' => 'Run tests', 'conclusion' => 'success',
+                                'started_at' => '2026-12-09T20:17:21-06:00', 'completed_at' => '2026-12-09T20:17:34-06:00' }] },
+      'deploy' => { 'id' => 148_841_659_001, 'conclusion' => 'skipped', 'queued_at' => nil, 'started_at' => nil, 'completed_at' => nil, 'steps' => [] } }
+  end
+
+  let(:summaries) { { 'test' => "Finished in 5.08 seconds (files took 1.12 seconds to load)\n584 examples, 0 failures" } }
+
+  it("stores each job's steps in UTC and what passing jobs printed, so every box can show what happened inside it") do
+    post_deploy(payload.merge(jobs: jobs, summaries: summaries))
+
+    expect(response).to(have_http_status(201))
+    deploy = Deploy.find_by(sha: sha)
+    expect(deploy.summaries).to(eq(summaries))
+    expect(deploy.jobs['test']).to(include('id' => 148_841_270_571, 'queued_at' => '2026-12-10T02:16:47Z', 'completed_at' => '2026-12-10T02:17:37Z'))
+    expect(deploy.jobs['test']['steps'].first).to(eq('number' => 2, 'name' => 'Initialize containers', 'conclusion' => 'success',
+                                                     'started_at' => '2026-12-10T02:16:52Z', 'completed_at' => '2026-12-10T02:17:15Z'))
+    expect(deploy.jobs['deploy']).to(include('conclusion' => 'skipped', 'started_at' => nil, 'steps' => []))
+  end
+
+  it('keeps the steps and summaries when the backfill posts the same push without them') do
+    post_deploy(payload.merge(jobs: jobs, summaries: summaries))
+    post_deploy
+
+    expect(Deploy.find_by(sha: sha)).to(have_attributes(jobs: include('test'), summaries: summaries))
+  end
+
+  it('rejects steps it cannot trust') do
+    step = jobs['test']['steps'].first
+    [{ 'report' => jobs['test'] }, { 'test' => 'fast' }, { 'test' => jobs['test'].merge('id' => 'nope') },
+     { 'test' => jobs['test'].merge('id' => nil) }, { 'test' => jobs['test'].merge('conclusion' => 'passed') },
+     { 'test' => jobs['test'].merge('queued_at' => 'soon') }, { 'test' => jobs['test'].merge('steps' => nil) },
+     { 'test' => jobs['test'].merge('steps' => [step] * 51) }, { 'test' => jobs['test'].merge('steps' => ['boot']) },
+     { 'test' => jobs['test'].merge('steps' => [step.merge('number' => 0)]) },
+     { 'test' => jobs['test'].merge('steps' => [step.merge('name' => 'x' * 201)]) },
+     { 'test' => jobs['test'].merge('steps' => [step.merge('started_at' => 'soon')]) }].each do |given|
+      post_deploy(payload.merge(jobs: given))
+
+      expect(response).to(have_http_status(400), "expected 400 for #{given.to_s[0, 80]}")
+    end
+    expect(Deploy.count).to(eq(0))
+  end
+
+  it('only takes summaries for the scan and the tests, and no longer than an excerpt') do
+    [{ 'deploy' => 'Built' }, { 'test' => 'x' * (Deploy::OUTPUT_LIMIT + 1) }, { 'test' => 5 }].each do |given|
+      post_deploy(payload.merge(summaries: given))
 
       expect(response).to(have_http_status(400), "expected 400 for #{given.to_s[0, 40]}")
     end
