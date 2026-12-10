@@ -90,12 +90,13 @@ jobs:
         id: canary
         env:
           SYNTHETIC_KEY: ${{ secrets.SYNTHETIC_KEY }}
+          K6_TESTING_COLORIZE: 'false'
         run: |
           curl -fsSL https://github.com/grafana/k6/releases/download/v2.2.0/k6-v2.2.0-linux-arm64.tar.gz | tar -xz --strip-components=1 -C "$RUNNER_TEMP"
           RUN_ID=$(cat /proc/sys/kernel/random/uuid)
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
           printf 'synthetic-key=%s\n' "$SYNTHETIC_KEY" > "$RUNNER_TEMP/k6.secrets"
-          if "$RUNNER_TEMP/k6" run --quiet --secret-source=file="$RUNNER_TEMP/k6.secrets" -e SOURCE=deploy -e RUN_ID="$RUN_ID" k6/canary.js; then
+          if "$RUNNER_TEMP/k6" run --quiet --log-format=raw --secret-source=file="$RUNNER_TEMP/k6.secrets" -e SOURCE=deploy -e RUN_ID="$RUN_ID" k6/canary.js; then
             echo "result=pass" >> "$GITHUB_OUTPUT"
           else
             echo "result=fail" >> "$GITHUB_OUTPUT"
@@ -108,7 +109,10 @@ jobs:
     if: always() && github.ref == 'refs/heads/main' && github.event_name == 'push'
     permissions:
       actions: read
+      contents: read
     steps:
+      - uses: actions/checkout@v4
+        continue-on-error: true
       - name: Record this push on DataCat
         continue-on-error: true
         env:
@@ -125,18 +129,35 @@ jobs:
           CANARY_RUN_ID: ${{ needs.deploy.outputs.canary_run_id }}
           CANARY_RESULT: ${{ needs.deploy.outputs.canary_result }}
         run: |
-          STAGES=$(curl --silent --fail --retry 3 \
+          curl --silent --fail --retry 3 --output jobs.json \
               -H "Authorization: Bearer $GH_TOKEN" \
               -H 'Accept: application/vnd.github+json' \
               "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
-            | jq -c '
+            || echo '{}' > jobs.json
+
+          STAGES=$(jq -c '
               def span: if . == null or .started_at == null or .completed_at == null then null else {started_at, finished_at: .completed_at} end;
               def job($name): (.jobs // []) | map(select(.name == $name)) | first;
               def step($job; $name): job($job) // {} | .steps // [] | map(select(.name == $name)) | first;
               {scan: (job("scan_ruby") | span), test: (job("test") | span),
                build: (step("deploy"; "Build and push") | span), canary: (step("deploy"; "Run the canary against the new version") | span)}
-              | with_entries(select(.value != null))') || STAGES='{}'
+              | with_entries(select(.value != null))' jobs.json) || STAGES='{}'
           [ -n "$STAGES" ] || STAGES='{}'
+
+          FAILURES='{}'
+          while IFS=$'\t' read -r stage job_id; do
+            LOG=$(curl --silent --fail --location --retry 5 --retry-all-errors --retry-delay 3 \
+                -H "Authorization: Bearer $GH_TOKEN" \
+                "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/actions/jobs/$job_id/logs" \
+              | ruby .github/scripts/failure_excerpt.rb) || LOG=''
+            [ -z "$LOG" ] || FAILURES=$(jq -c --arg stage "$stage" --arg log "$LOG" '. + {($stage): $log}' <<< "$FAILURES")
+          done < <(jq -r '
+            (.jobs // [])[] | select(.conclusion == "failure")
+            | [(if .name == "scan_ruby" then "scan"
+                elif .name == "test" then "test"
+                elif any(.steps[]?; .name == "Run the canary against the new version" and .conclusion == "failure") then "canary"
+                else "deploy" end), .id]
+            | @tsv' jobs.json)
 
           jq -n \
             --arg sha "$GITHUB_SHA" \
@@ -152,6 +173,7 @@ jobs:
             --arg canary_run_id "$CANARY_RUN_ID" \
             --arg canary_result "$CANARY_RESULT" \
             --argjson stages "$STAGES" \
+            --argjson failures "$FAILURES" \
             '$ARGS.named | .run_id |= tonumber | .pushed_at |= (if test("^[0-9]+$") then tonumber | todate else . end)' \
           | curl --silent --show-error --fail-with-body --retry 3 --retry-delay 5 \
               --write-out 'DataCat answered %{http_code}\n' \

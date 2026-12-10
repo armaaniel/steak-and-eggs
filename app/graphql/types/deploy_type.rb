@@ -19,6 +19,10 @@ module Types
     field(:test_seconds, Float, description: 'how long the test job took, starting Postgres and Redis included')
     field(:build_seconds, Float, description: 'how long building and pushing the image took')
     field(:canary_seconds, Float, description: 'how long the canary run after the rollout took')
+    field(:scan_failure, String, description: 'the end of the scan job log, when the scan failed')
+    field(:test_failure, String, description: "rspec's failures, or the end of the test job log when rspec never ran")
+    field(:deploy_failure, String, description: 'the end of the step that failed while building or rolling out')
+    field(:canary_failure, String, description: "k6's output from the canary run that failed after the rollout")
 
     def scan_seconds
       object.stage_seconds('scan')
@@ -34,6 +38,22 @@ module Types
 
     def canary_seconds
       object.stage_seconds('canary')
+    end
+
+    def scan_failure
+      object.failures['scan']
+    end
+
+    def test_failure
+      object.failures['test']
+    end
+
+    def deploy_failure
+      object.failures['deploy']
+    end
+
+    def canary_failure
+      object.failures['canary']
     end
   end
 end

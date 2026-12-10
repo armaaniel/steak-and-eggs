@@ -2,6 +2,8 @@ class Deploy < ApplicationRecord
   CI_RESULTS = %w[success failure cancelled skipped].freeze
   CANARY_RESULTS = %w[pass fail].freeze
   STAGES = %w[scan test build canary].freeze
+  FAILURE_STAGES = %w[scan test deploy canary].freeze
+  FAILURE_LIMIT = 16_000
   LIMIT = 1000
 
   def self.recent

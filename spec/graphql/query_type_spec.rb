@@ -982,6 +982,15 @@ RSpec.describe(Types::QueryType) do
       expect(deploys.find { |deploy| deploy["sha"] == 'b' * 40 }).to(include("scanSeconds" => 13.0, "testSeconds" => nil, "buildSeconds" => nil, "canarySeconds" => 4.0))
     end
 
+    it("says why a held push failed, leaving the stages that didn't fail empty") do
+      Deploy.find_by(sha: 'a' * 40).update!(failures: { 'test' => "Failures:\n\n  1) MarketService .buy averages the price of a position it adds to" })
+
+      deploys = SteakAndEggsSchema.execute('{ deploys { sha scanFailure testFailure deployFailure canaryFailure } }').to_h.dig("data", "deploys")
+
+      expect(deploys.find { |deploy| deploy["sha"] == 'a' * 40 }).to(include("scanFailure" => nil, "deployFailure" => nil, "canaryFailure" => nil,
+                                                                             "testFailure" => "Failures:\n\n  1) MarketService .buy averages the price of a position it adds to"))
+    end
+
     it("counts the pushes and the ones CI held back") do
       summary = SteakAndEggsSchema.execute('{ deploySummary { since pushes held } }').to_h.dig("data", "deploySummary")
 

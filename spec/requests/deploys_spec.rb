@@ -98,6 +98,41 @@ RSpec.describe('Deploys', type: :request) do
     expect(Deploy.count).to(eq(0))
   end
 
+  let(:failures) do
+    { 'test' => "Failures:\n\n  1) MarketService .buy averages the price of a position it adds to\n" \
+                "     Failure/Error: expect(position.average_price).to(eq(95.0))\n\n573 examples, 1 failure" }
+  end
+
+  it('stores why each failed job failed, so the page can show it') do
+    post_deploy(payload.merge(test_result: 'failure', deploy_result: 'skipped', failures: failures))
+
+    expect(response).to(have_http_status(201))
+    expect(Deploy.find_by(sha: sha).failures).to(eq(failures))
+  end
+
+  it('clears the failures when a re-run of the same push passes') do
+    post_deploy(payload.merge(test_result: 'failure', deploy_result: 'skipped', failures: failures))
+    post_deploy(payload.merge(failures: {}))
+
+    expect(Deploy.find_by(sha: sha).failures).to(eq({}))
+  end
+
+  it('keeps the failures when the backfill posts the same push without them') do
+    post_deploy(payload.merge(test_result: 'failure', deploy_result: 'skipped', failures: failures))
+    post_deploy(payload.merge(test_result: 'failure', deploy_result: 'skipped'))
+
+    expect(Deploy.find_by(sha: sha).failures).to(eq(failures))
+  end
+
+  it('rejects failures it cannot trust') do
+    [{ 'build' => 'boom' }, { 'test' => ['boom'] }, { 'test' => nil }, { 'test' => 'x' * (Deploy::FAILURE_LIMIT + 1) }, 'boom'].each do |given|
+      post_deploy(payload.merge(failures: given))
+
+      expect(response).to(have_http_status(400), "expected 400 for #{given.to_s[0, 40]}")
+    end
+    expect(Deploy.count).to(eq(0))
+  end
+
   it('refuses a request without the synthetic key') do
     post_deploy(payload, { 'CONTENT_TYPE' => 'application/json' })
 

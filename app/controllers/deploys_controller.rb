@@ -21,6 +21,7 @@ class DeploysController < ApplicationController
                    **JOBS.to_h { |key| [key.to_sym, @payload[key]] },
                    **TIMES.to_h { |key| [key.to_sym, time(key)] } }
     attributes[:stages] = stages if @payload.key?('stages')
+    attributes[:failures] = @payload['failures'] if @payload.key?('failures')
 
     Deploy.report(@payload['sha'], attributes)
 
@@ -47,7 +48,8 @@ class DeploysController < ApplicationController
       (@payload['canary_run_id'].blank? || @payload['canary_run_id'].to_s.match?(UUID)) &&
       @payload['pushed_at'].present? &&
       TIMES.all? { |key| @payload[key].blank? || Time.iso8601(@payload[key].to_s) } &&
-      valid_stages?
+      valid_stages? &&
+      valid_failures?
   end
 
   def valid_stages?
@@ -58,6 +60,14 @@ class DeploysController < ApplicationController
       given.values.all? do |stage|
         stage.is_a?(Hash) && Time.iso8601(stage['finished_at'].to_s) >= Time.iso8601(stage['started_at'].to_s)
       end
+  end
+
+  def valid_failures?
+    given = @payload.fetch('failures', {})
+
+    given.is_a?(Hash) &&
+      (given.keys - Deploy::FAILURE_STAGES).empty? &&
+      given.values.all? { |log| log.is_a?(String) && log.length <= Deploy::FAILURE_LIMIT }
   end
 
   def stages
