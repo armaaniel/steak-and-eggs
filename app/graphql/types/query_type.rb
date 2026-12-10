@@ -81,6 +81,11 @@ module Types
       description('every request made by one run, in the order it made them')
     end
 
+    field(:live_price_check, Types::LivePriceCheckType) do
+      argument(:run_id, ID)
+      description("one canary run's live price check: when rails published a test price, and how long it took to reach the canary over the websocket")
+    end
+
     field(:job_buckets, [Types::JobBucketType], null: false) do
       description('each nightly job by utc day over the last 30 days: runs started, completed and failed, and whether one was due')
     end
@@ -240,6 +245,10 @@ module Types
 
     def synthetic_run_traces(run_id:)
       Trace.synthetic_run_traces(run_id: run_id)
+    end
+
+    def live_price_check(run_id:)
+      LivePriceCheck.find_by(run_id: run_id)
     end
 
     def job_buckets

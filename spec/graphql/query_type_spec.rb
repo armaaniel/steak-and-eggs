@@ -1023,4 +1023,29 @@ RSpec.describe(Types::QueryType) do
       expect(Time.iso8601(summary["since"])).to(eq(Time.utc(2026, 12, 8, 20)))
     end
   end
+
+  describe("live_price_check") do
+    let(:arrived) { 'b2f6c1d4-3e5a-4f7b-9c8d-0e1f2a3b4c5d' }
+    let(:lost) { 'c3a7d2e5-4f6b-4a8c-9d0e-1f2a3b4c5d6e' }
+
+    before do
+      LivePriceCheck.create!(run_id: arrived, published_at: Time.utc(2026, 12, 10, 5, 0, 3), round_trip_ms: 38)
+      LivePriceCheck.create!(run_id: lost, published_at: Time.utc(2026, 12, 10, 5, 5, 3))
+    end
+
+    def check(run_id)
+      SteakAndEggsSchema.execute("{ livePriceCheck(runId: \"#{run_id}\") { publishedAt roundTripMs } }").to_h.dig("data", "livePriceCheck")
+    end
+
+    it("says when a run's test price was published and how long it took to arrive, or nothing when it never said it arrived") do
+      expect(check(arrived)["roundTripMs"]).to(eq(38))
+      expect(Time.iso8601(check(arrived)["publishedAt"])).to(eq(Time.utc(2026, 12, 10, 5, 0, 3)))
+      expect(check(lost)["roundTripMs"]).to(be_nil)
+    end
+
+    it("answers nothing for a run that never published, or a run id that isn't one") do
+      expect(check('d4b8e3f6-5a7c-4b9d-8e1f-2a3b4c5d6e7f')).to(be_nil)
+      expect(check('AAPL')).to(be_nil)
+    end
+  end
 end

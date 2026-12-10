@@ -120,6 +120,9 @@ async function journey() {
     const livePriceMs = await watchLivePrice(runId, baseHeaders)
     expect(livePriceMs).toBeLessThan(LIVE_PRICE_TIMEOUT)
 
+    const received = http.post(`${BASE}/canary/price/received`, JSON.stringify({ run_id: runId, round_trip_ms: livePriceMs }), { headers: baseHeaders })
+    expect(received.status).toBe(204)
+
     group('market data', () => {
       const res = http.get(`${BASE}/stocks/${SYMBOL}/marketdata`, { headers: auth() })
       expect(res.status).toBe(200)

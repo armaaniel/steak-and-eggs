@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.0].define(version: 2026_12_10_040000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_10_060000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -111,6 +111,14 @@ ActiveRecord::Schema[8.0].define(version: 2026_12_10_040000) do
     t.string "error_class"
     t.string "sentry_event_id"
     t.index ["name", "started_at"], name: "index_job_runs_on_name_and_started_at"
+  end
+
+  create_table "live_price_checks", force: :cascade do |t|
+    t.uuid "run_id", null: false
+    t.datetime "published_at", null: false
+    t.integer "round_trip_ms"
+    t.index ["published_at"], name: "index_live_price_checks_on_published_at"
+    t.index ["run_id"], name: "index_live_price_checks_on_run_id", unique: true
   end
 
   create_table "load_samples", force: :cascade do |t|

@@ -34,6 +34,10 @@ RSpec.describe("prune_traces") do
     IngesterSample.create!(at: at, boot_id: SecureRandom.uuid, kind: 'tick', state: 'streaming', frames: 3)
   end
 
+  def price_check(at)
+    LivePriceCheck.create!(run_id: SecureRandom.uuid, published_at: at, round_trip_ms: 38)
+  end
+
   def rows(table, on = day)
     gz = Zlib::GzipReader.new(StringIO.new(objects.fetch("#{table}/#{on.iso8601}.jsonl.gz")[:body]))
     gz.each_line.map { |line| JSON.parse(line) }
@@ -44,7 +48,7 @@ RSpec.describe("prune_traces") do
   end
 
   describe("the export") do
-    it("writes one UTC day of every trace but load traces, and of ingester samples, as gzipped JSON lines") do
+    it("writes one UTC day of every trace but load traces, of ingester samples and of live price checks, as gzipped JSON lines") do
       canary = trace('canary', noon, spans: [{ name: 'StocksController#marketdata', category: 'app' }])
       user = trace('user', Time.utc(2026, 10, 29, 0, 0, 0))
       unknown = trace('unknown', Time.utc(2026, 10, 29, 23, 59, 59))
@@ -53,12 +57,15 @@ RSpec.describe("prune_traces") do
       trace('canary', Time.utc(2026, 10, 28, 23, 59, 59))
       kept = sample(noon)
       sample(Time.utc(2026, 10, 30))
+      checked = price_check(noon)
+      price_check(Time.utc(2026, 10, 28, 23, 59, 59))
 
       backfill(day, day)
 
       expect(rows('traces').map { |r| r['id'] }).to(contain_exactly(canary.id, user.id, unknown.id))
       expect(rows('traces').find { |r| r['id'] == canary.id }['spans']).to(eq([{ 'name' => 'StocksController#marketdata', 'category' => 'app' }]))
       expect(rows('ingester_samples').map { |r| r['id'] }).to(eq([kept.id]))
+      expect(rows('live_price_checks')).to(eq([{ 'id' => checked.id, 'run_id' => checked.run_id, 'published_at' => '2026-10-29T12:00:00', 'round_trip_ms' => 38 }]))
       expect(objects.dig('traces/2026-10-29.jsonl.gz', :metadata)).to(eq('rows' => '3'))
     end
 
@@ -76,6 +83,7 @@ RSpec.describe("prune_traces") do
 
       expect(rows('traces')).to(eq([]))
       expect(rows('ingester_samples')).to(eq([]))
+      expect(rows('live_price_checks')).to(eq([]))
     end
 
     it("fails when S3 doesn't hold what was written") do
@@ -90,9 +98,14 @@ RSpec.describe("prune_traces") do
       trace('load', Time.utc(2026, 9, 1))
       trace('canary', Time.utc(2026, 10, 29, 8))
       sample(Time.utc(2026, 10, 28, 23))
+      price_check(Time.utc(2026, 10, 27, 23))
       stub_const('ENV', ENV.to_h.merge('TO' => day.iso8601))
 
-      expect { run("archive:backfill") }.to(output(/\A2026-10-28 traces 0, ingester_samples 1\n2026-10-29 traces 1, ingester_samples 0\n\z/).to_stdout)
+      expect { run("archive:backfill") }.to(output(<<~OUT).to_stdout)
+        2026-10-27 traces 0, ingester_samples 0, live_price_checks 1
+        2026-10-28 traces 0, ingester_samples 1, live_price_checks 0
+        2026-10-29 traces 1, ingester_samples 0, live_price_checks 0
+      OUT
     end
   end
 
@@ -103,16 +116,21 @@ RSpec.describe("prune_traces") do
       load = trace('load', noon_on(old_day))
       recent = trace('user', now - 5.days)
       recent_sample = sample(now - 5.days)
+      old_check = price_check(noon_on(old_day))
+      recent_check = price_check(now - 5.days)
 
       run
 
       expect(objects.keys).to(include("traces/#{old_day.iso8601}.jsonl.gz", "ingester_samples/#{old_day.iso8601}.jsonl.gz",
-                                      "traces/#{yesterday.iso8601}.jsonl.gz"))
+                                      "live_price_checks/#{old_day.iso8601}.jsonl.gz", "traces/#{yesterday.iso8601}.jsonl.gz"))
       expect(rows('traces', old_day).map { |r| r['id'] }).to(eq([old.id]))
       expect(Trace.where(id: old.id)).to(be_empty)
       expect(IngesterSample.where(id: old_sample.id)).to(be_empty)
       expect(Trace.where(id: [load.id, recent.id]).count).to(eq(2))
       expect(IngesterSample.where(id: recent_sample.id)).to(exist)
+      expect(rows('live_price_checks', old_day).map { |r| r['id'] }).to(eq([old_check.id]))
+      expect(LivePriceCheck.where(id: old_check.id)).to(be_empty)
+      expect(LivePriceCheck.where(id: recent_check.id)).to(exist)
       expect(JobRun.last).to(have_attributes(name: "prune_traces", status: "succeeded"))
     end
 

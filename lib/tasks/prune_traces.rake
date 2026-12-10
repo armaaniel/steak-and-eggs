@@ -79,13 +79,15 @@ export_day = lambda do |s3, day|
   sources = trace_sources.()
   {
     'traces' => upload.(s3, 'traces', day, ->(out) { sources.sum { |source| copy_rows.(out, 'traces', 'created_at', day, source) } }),
-    'ingester_samples' => upload.(s3, 'ingester_samples', day, ->(out) { copy_rows.(out, 'ingester_samples', 'at', day) })
+    'ingester_samples' => upload.(s3, 'ingester_samples', day, ->(out) { copy_rows.(out, 'ingester_samples', 'at', day) }),
+    'live_price_checks' => upload.(s3, 'live_price_checks', day, ->(out) { copy_rows.(out, 'live_price_checks', 'published_at', day) })
   }
 end
 
 oldest_day = lambda do
   times = trace_sources.().map { |source| Trace.where(source: source).minimum(:created_at) }
   times << IngesterSample.minimum(:at)
+  times << LivePriceCheck.minimum(:published_at)
   times.compact.min&.utc&.to_date
 end
 
@@ -99,6 +101,7 @@ task prune_traces: :environment do
       export_day.(s3, day)
       prune.call(Trace.where(source: trace_sources.(), created_at: day_range.(day)), "traces for #{day}")
       prune.call(IngesterSample.where(at: day_range.(day)), "ingester_samples for #{day}")
+      prune.call(LivePriceCheck.where(published_at: day_range.(day)), "live_price_checks for #{day}")
     end if oldest
 
     export_day.(s3, Time.now.utc.to_date - 1)
