@@ -546,6 +546,7 @@ resource "aws_ecs_task_definition" "steakneggs" {
 					value = "rediss://${aws_elasticache_replication_group.redis.primary_endpoint_address}:6379/0"
 				},					
         { name = "SYNTHETIC_KEY", value = var.synthetic_key },
+        { name = "GITHUB_WEBHOOK_SECRET", value = var.github_webhook_secret },
         { name = "API_KEY", value = var.api_key },
         { name = "SENTRY_DSN", value = var.sentry_dsn },
 				{ name = "SECRET_KEY_BASE", value = var.secret_key_base },
@@ -860,6 +861,11 @@ variable "sentry_dsn" {
 }
 
 variable "secret_key_base" {
+  type      = string
+  sensitive = true
+}
+
+variable "github_webhook_secret" {
   type      = string
   sensitive = true
 }
