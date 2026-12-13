@@ -184,7 +184,8 @@ resource "aws_db_instance" "postgres" {
 	
 	db_name = "steakneggs"
 	username = "steakneggs"
-	password = var.db_password
+	password_wo = ephemeral.aws_ssm_parameter.db_password.value
+	password_wo_version = 1
 	
 	db_subnet_group_name = aws_db_subnet_group.main.name
 	vpc_security_group_ids = [aws_security_group.db.id]
@@ -204,6 +205,24 @@ resource "aws_db_instance" "postgres" {
 	tags = {
 		Name = "steakneggs-db"
 	}
+}
+
+data "aws_caller_identity" "current" {}
+
+locals {
+  parameter_arn = "arn:aws:ssm:us-west-1:${data.aws_caller_identity.current.account_id}:parameter/steakneggs"
+}
+
+ephemeral "aws_ssm_parameter" "db_password" {
+  arn             = "${local.parameter_arn}/db_password"
+  with_decryption = true
+}
+
+resource "aws_ssm_parameter" "database_url" {
+  name             = "/steakneggs/database_url"
+  type             = "SecureString"
+  value_wo         = "postgresql://steakneggs:${ephemeral.aws_ssm_parameter.db_password.value}@${aws_db_instance.postgres.endpoint}/steakneggs"
+  value_wo_version = 1
 }
 
 resource "aws_elasticache_subnet_group" "main" {
@@ -436,6 +455,22 @@ resource "aws_iam_role_policy_attachment" "ecs_execution_role_policy" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
 }
 
+resource "aws_iam_role_policy" "read_secrets" {
+  name = "read-secrets"
+  role = aws_iam_role.ecs_execution_role.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["ssm:GetParameters"]
+        Resource = "${local.parameter_arn}/*"
+      }
+    ]
+  })
+}
+
 resource "aws_ecs_cluster" "main" {
 	name = "steakneggs"
 }
@@ -546,22 +581,22 @@ resource "aws_ecs_task_definition" "steakneggs" {
         { name = "RAILS_ENV", value = "production" },
         { name = "RAILS_LOG_TO_STDOUT", value = "true" },
         {
-          name  = "DATABASE_URL",
-          value = "postgresql://steakneggs:${var.db_password}@${aws_db_instance.postgres.endpoint}/steakneggs"
-        },
-        {
           name  = "REDIS_URL",
 					value = "rediss://${aws_elasticache_replication_group.redis.primary_endpoint_address}:6379/0"
 				},					
-        { name = "SYNTHETIC_KEY", value = var.synthetic_key },
-        { name = "GITHUB_WEBHOOK_SECRET", value = var.github_webhook_secret },
-        { name = "API_KEY", value = var.api_key },
-        { name = "SENTRY_DSN", value = var.sentry_dsn },
-				{ name = "SECRET_KEY_BASE", value = var.secret_key_base },
         { name = "RDS_INSTANCE_ID", value = aws_db_instance.postgres.identifier },
         { name = "REDIS_NODE_ID", value = tolist(aws_elasticache_replication_group.redis.member_clusters)[0] },
         { name = "ALB_METRIC_ID", value = aws_lb.main.arn_suffix },
         { name = "TARGET_GROUP_METRIC_ID", value = aws_lb_target_group.ecs.arn_suffix }
+      ]
+
+      secrets = [
+        { name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn },
+        { name = "SYNTHETIC_KEY", valueFrom = "${local.parameter_arn}/synthetic_key" },
+        { name = "GITHUB_WEBHOOK_SECRET", valueFrom = "${local.parameter_arn}/github_webhook_secret" },
+        { name = "API_KEY", valueFrom = "${local.parameter_arn}/api_key" },
+        { name = "SENTRY_DSN", valueFrom = "${local.parameter_arn}/sentry_dsn" },
+        { name = "SECRET_KEY_BASE", valueFrom = "${local.parameter_arn}/secret_key_base" }
       ]
 
       logConfiguration = {
@@ -603,16 +638,16 @@ resource "aws_ecs_task_definition" "ingester" {
 
       environment = [
         {
-          name  = "DATABASE_URL",
-          value = "postgresql://steakneggs:${var.db_password}@${aws_db_instance.postgres.endpoint}/steakneggs"
-        },
-        {
           name  = "REDIS_URL",
 					value = "rediss://${aws_elasticache_replication_group.redis.primary_endpoint_address}:6379/0"
 				},					
-        { name = "API_KEY", value = var.api_key },
-        { name = "SENTRY_DSN", value = var.sentry_dsn },
         { name = "RUBY_YJIT_ENABLE", value = "1" },
+      ]
+
+      secrets = [
+        { name = "DATABASE_URL", valueFrom = aws_ssm_parameter.database_url.arn },
+        { name = "API_KEY", valueFrom = "${local.parameter_arn}/api_key" },
+        { name = "SENTRY_DSN", valueFrom = "${local.parameter_arn}/sentry_dsn" }
       ]
 
       logConfiguration = {
@@ -846,36 +881,6 @@ resource "aws_scheduler_schedule" "ticker_sync" {
       }]
     })
   }
-}
-
-variable "db_password" {
-  type      = string
-  sensitive = true
-}
-
-variable "api_key" {
-  type      = string
-  sensitive = true
-}
-
-variable "synthetic_key" {
-  type = string
-	sensitive = true
-}
-
-variable "sentry_dsn" {
-  type = string
-	sensitive = true
-}
-
-variable "secret_key_base" {
-  type      = string
-  sensitive = true
-}
-
-variable "github_webhook_secret" {
-  type      = string
-  sensitive = true
 }
 
 output "alb_url" {
