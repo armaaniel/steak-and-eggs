@@ -35,7 +35,6 @@ dump.rdb
 *.tfstate
 *.tfstate.backup
 *.tfvars
-.terraform.lock.hcl
 *.tfplan
 
 # Archives
