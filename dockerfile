@@ -7,7 +7,7 @@ RUN apt-get update && apt-get install -y git build-essential libpq-dev libyaml-d
 ENV LD_PRELOAD="/usr/local/lib/libjemalloc.so"
 RUN MALLOC_CONF=stats_print:true ruby -e "" 2>&1 | grep -q "jemalloc statistics"
 
-COPY Gemfile Gemfile.lock ./
+COPY Gemfile Gemfile.lock .ruby-version ./
 ENV BUNDLE_WITHOUT="development:test"
 ENV RAILS_ENV=production
 RUN bundle install
