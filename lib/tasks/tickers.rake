@@ -47,7 +47,7 @@ def fetch_polygon_tickers(type)
   url = "https://api.polygon.io/v3/reference/tickers?limit=1000&market=stocks&type=#{type}"
 
   while url
-    response = Net::HTTP.get_response(URI("#{url}&apikey=#{ENV['API_KEY']}"))
+    response = Net::HTTP.get_response(URI(url), "Authorization" => "Bearer #{ENV['API_KEY']}")
     raise "Polygon returned #{response.code} fetching #{type} tickers" unless response.code == "200"
 
     data = JSON.parse(response.body)

@@ -119,4 +119,13 @@ RSpec.describe("tickers:sync") do
     expect(RedisService).not_to(have_received(:safe_delete_matching))
     expect(JobRun.count).to(eq(0))
   end
+
+  it("sends the api key to polygon in a header, never in the url") do
+    stub_polygon(listed)
+    with_env("API_KEY" => "test-key")
+
+    run
+
+    expect(Net::HTTP).to(have_received(:get_response).with(satisfy { |uri| !uri.to_s.include?("test-key") }, {"Authorization" => "Bearer test-key"}).at_least(:once))
+  end
 end

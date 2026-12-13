@@ -234,6 +234,30 @@ RSpec.describe(MarketService) do
       MarketService.marketdata(symbol: "TSLA")
     end
 
+    it("sends the api key to polygon in a header, never in the url, so nothing that records urls can see it") do
+      allow(RedisService).to(receive(:safe_get).with("market:TSLA").and_return(nil))
+      allow(RedisService).to(receive(:safe_setex))
+      allow(ENV).to(receive(:[]).and_call_original)
+      allow(ENV).to(receive(:[]).with("API_KEY").and_return("test-key"))
+
+      sent = nil
+      http = instance_double(Net::HTTP)
+      allow(http).to(receive(:use_ssl=))
+      allow(http).to(receive(:open_timeout=))
+      allow(http).to(receive(:read_timeout=))
+      allow(http).to(receive(:max_retries=))
+      allow(http).to(receive(:request)) do |request|
+        sent = request
+        instance_double(Net::HTTPResponse, code: "200", body: api_response_body)
+      end
+      allow(Net::HTTP).to(receive(:new).and_return(http))
+
+      MarketService.marketdata(symbol: "TSLA")
+
+      expect(sent["Authorization"]).to(eq("Bearer test-key"))
+      expect(sent.path).not_to(include("test-key"))
+    end
+
     it("raises the demo error inside the marketdata span, before the cache, the ticker check or polygon") do
       expect(RedisService).not_to(receive(:safe_get))
       expect(Ticker).not_to(receive(:exists?))
@@ -565,7 +589,7 @@ RSpec.describe(MarketService) do
       MarketService.livedata(symbol: "TSLA")
 
       expected_path = "/v2/aggs/ticker/TSLA/range/1/second/#{window_end_ms - 60_000}/#{window_end_ms - 1000}"
-      expect(Net::HTTP::Get).to(have_received(:new).with(satisfy { |uri| uri.path == expected_path }))
+      expect(Net::HTTP::Get).to(have_received(:new).with(satisfy { |uri| uri.path == expected_path }, anything))
     end
 
     it("places each bar at the end of its second and caches for two seconds") do
