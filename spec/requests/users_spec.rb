@@ -128,6 +128,21 @@ RSpec.describe("Users", type: :request) do
       post "/deposit", params: {}, headers: headers
 
       expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("Invalid amount"))
+    end
+
+    it "returns 422 for amounts that aren't finite numbers, without reporting an error" do
+      expect(Sentry).not_to(receive(:capture_exception))
+
+      ["NaN", "Infinity", "abc"].each do |amount|
+        post "/deposit", params: { amount: amount }, headers: headers
+
+        expect(response).to(have_http_status(422))
+        expect(JSON.parse(response.body)["error"]).to(eq("Invalid amount"))
+      end
+
+      expect(user.reload.balance).to(eq(10000))
+      expect(Transaction.where(user: user).count).to(eq(0))
     end
 
     it "returns 401 without auth token" do
@@ -212,6 +227,20 @@ RSpec.describe("Users", type: :request) do
 
       expect(response).to(have_http_status(422))
       expect(JSON.parse(response.body)["error"]).to(eq("Invalid amount"))
+    end
+
+    it "returns 422 for amounts that aren't finite numbers, without reporting an error" do
+      expect(Sentry).not_to(receive(:capture_exception))
+
+      ["NaN", "Infinity", "abc"].each do |amount|
+        post "/withdraw", params: { amount: amount }, headers: headers
+
+        expect(response).to(have_http_status(422))
+        expect(JSON.parse(response.body)["error"]).to(eq("Invalid amount"))
+      end
+
+      expect(user.reload.balance).to(eq(10000))
+      expect(Transaction.where(user: user).count).to(eq(0))
     end
 
     it "returns 422 when withdrawing more than balance" do
