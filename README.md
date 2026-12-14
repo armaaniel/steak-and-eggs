@@ -53,7 +53,7 @@ A trade updates the user's balance, the position row and a transaction record in
 4. **Model validations:** balance ≥ 0, shares > 0, quantity and value > 0, and case-insensitive username uniqueness.
 5. **Check constraints and unique indexes:** the same rules again in Postgres, so raw SQL, `update_columns` or a future rake task can't get around them.
 
-Every amount is a `BigDecimal` in Ruby and a `decimal(17,4)` in Postgres. Transactions record the market price at execution and realized P&L, and positions keep a weighted-average cost basis.
+Every amount is a `BigDecimal` in Ruby and a `numeric` in Postgres: `(19,6)` for money and `(13,6)` for prices, because Polygon sends some prices with 6 decimals. Each trade's value is rounded once, so a trade can't make the balance drift from the sum of the user's transactions. Transactions record the market price at execution and realized P&L, and positions keep a weighted-average cost basis. Every place a number enters, gets converted or gets rounded, and the faults found at each, are in [docs/money.md](docs/money.md).
 
 ### Caching
 
