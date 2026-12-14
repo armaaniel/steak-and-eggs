@@ -91,6 +91,38 @@ RSpec.describe(MarketService) do
       expect(user.reload.balance).to(eq(0))
       expect(position.shares).to(eq(10))
     end
+
+    it("charges exactly quantity times a 6-decimal price") do
+      allow(RedisService).to(receive(:safe_get).with("price:TSLA").and_return("0.36431"))
+
+      MarketService.buy(symbol: "TSLA", quantity: 5, user_id: user.id)
+
+      transaction = Transaction.find_by(symbol: "TSLA", user_id: user.id)
+      expect(transaction.value).to(eq(BigDecimal("1.82155")))
+      expect(transaction.market_price).to(eq(BigDecimal("0.36431")))
+      expect(user.reload.balance).to(eq(BigDecimal("9998.17845")))
+      expect(Position.find_by(user_id: user.id, symbol: "TSLA").average_price).to(eq(BigDecimal("0.36431")))
+    end
+
+    it("rounds a 7-decimal trade value once so the balance matches the transaction") do
+      allow(RedisService).to(receive(:safe_get).with("price:TSLA").and_return("1.0000005"))
+
+      MarketService.buy(symbol: "TSLA", quantity: 1, user_id: user.id)
+
+      transaction = Transaction.find_by(symbol: "TSLA", user_id: user.id)
+      expect(transaction.value).to(eq(BigDecimal("1.000001")))
+      expect(user.reload.balance).to(eq(10000 - transaction.value))
+    end
+
+    it("buys a stock priced over $1M") do
+      allow(RedisService).to(receive(:safe_get).with("price:TSLA").and_return("1500000.25"))
+      user.update!(balance: 2_000_000)
+
+      MarketService.buy(symbol: "TSLA", quantity: 1, user_id: user.id)
+
+      expect(Transaction.find_by(symbol: "TSLA", user_id: user.id).market_price).to(eq(BigDecimal("1500000.25")))
+      expect(user.reload.balance).to(eq(BigDecimal("499999.75")))
+    end
   end
   
   describe("sell") do
@@ -172,6 +204,19 @@ RSpec.describe(MarketService) do
       expect(CacheService).to(receive(:invalidate_user).with(user_id: user.id, positions: true))
 
       MarketService.sell(symbol: "TSLA", quantity: 10, user_id: user.id)
+    end
+
+    it("sells more shares than a 32-bit integer holds at a 6-decimal price") do
+      allow(RedisService).to(receive(:safe_get).with("price:PENNY").and_return("0.000002"))
+      Position.create!(user_id: user.id, symbol: "PENNY", shares: 3_000_000_000, average_price: BigDecimal("0.000001"))
+
+      result = MarketService.sell(symbol: "PENNY", quantity: 3_000_000_000, user_id: user.id)
+
+      transaction = Transaction.find_by(symbol: "PENNY", user_id: user.id)
+      expect(transaction.quantity).to(eq(3_000_000_000))
+      expect(transaction.value).to(eq(6000))
+      expect(result[:realized_pnl]).to(eq(3000))
+      expect(user.reload.balance).to(eq(16000))
     end
   end
   

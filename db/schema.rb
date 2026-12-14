@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_10_060000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_13_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -44,9 +44,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_060000) do
     t.uuid "run_id", null: false
     t.string "symbol", null: false
     t.integer "shares", null: false
-    t.decimal "price", precision: 17, scale: 4, null: false
-    t.decimal "price_after", precision: 17, scale: 4, null: false
-    t.decimal "deposit", precision: 17, scale: 4, null: false
+    t.decimal "price", precision: 13, scale: 6, null: false
+    t.decimal "price_after", precision: 13, scale: 6, null: false
+    t.decimal "deposit", precision: 19, scale: 6, null: false
     t.string "username"
     t.datetime "started_at", null: false
     t.datetime "ended_at", null: false
@@ -135,7 +135,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_060000) do
   create_table "portfolio_records", force: :cascade do |t|
     t.integer "user_id", null: false
     t.date "date", null: false
-    t.decimal "portfolio_value", precision: 17, scale: 4, null: false
+    t.decimal "portfolio_value", precision: 19, scale: 6, null: false
     t.index ["user_id", "date"], name: "index_portfolio_records_on_user_id_and_date", unique: true
     t.index ["user_id"], name: "index_portfolio_records_on_user_id"
     t.check_constraint "portfolio_value >= 0::numeric", name: "portfolio_value_non_negative"
@@ -147,7 +147,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_060000) do
     t.integer "user_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.decimal "average_price", precision: 10, scale: 4, null: false
+    t.decimal "average_price", precision: 13, scale: 6, null: false
     t.index ["user_id", "symbol"], name: "index_positions_on_user_id_and_symbol", unique: true
     t.index ["user_id"], name: "index_positions_on_user_id"
     t.check_constraint "average_price > 0::numeric", name: "average_price_positive"
@@ -213,15 +213,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_060000) do
 
   create_table "transactions", force: :cascade do |t|
     t.integer "transaction_type", null: false
-    t.decimal "value", precision: 17, scale: 4, null: false
-    t.integer "quantity", null: false
+    t.decimal "value", precision: 19, scale: 6, null: false
+    t.bigint "quantity", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "user_id", null: false
     t.string "symbol", null: false
-    t.decimal "realized_pnl", precision: 17, scale: 4
-    t.decimal "market_price", precision: 10, scale: 4, null: false
-    t.decimal "average_price", precision: 10, scale: 4
+    t.decimal "realized_pnl", precision: 19, scale: 6
+    t.decimal "market_price", precision: 13, scale: 6, null: false
+    t.decimal "average_price", precision: 13, scale: 6
     t.index ["user_id"], name: "index_transactions_on_user_id"
     t.check_constraint "market_price >= 0::numeric", name: "market_price_non_negative"
     t.check_constraint "quantity > 0", name: "quantity_positive"
@@ -231,7 +231,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_10_060000) do
 
   create_table "users", force: :cascade do |t|
     t.string "password_digest", null: false
-    t.decimal "balance", precision: 17, scale: 4, default: "0.0"
+    t.decimal "balance", precision: 19, scale: 6, default: "0.0"
     t.string "username", limit: 20, null: false
     t.index "lower((username)::text)", name: "index_users_on_LOWER_username", unique: true
     t.check_constraint "balance >= 0::numeric", name: "balance_non_negative"

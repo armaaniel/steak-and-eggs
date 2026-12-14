@@ -35,7 +35,7 @@ class MarketService
       stock_price = BigDecimal(stock_string || "0")
       raise(StandardError) if stock_price <=0
 
-      trade_value = quantity*stock_price
+      trade_value = (quantity*stock_price).round(6)
       transaction = nil
 
       ActiveRecord::Base.transaction do
@@ -74,7 +74,7 @@ class MarketService
       stock_price = BigDecimal(stock_string || "0")
       raise(StandardError, "Unable to fetch Stock Price for #{symbol}") if stock_price <=0
 
-      trade_value = quantity*stock_price
+      trade_value = (quantity*stock_price).round(6)
       transaction = nil
 
       ActiveRecord::Base.transaction do
