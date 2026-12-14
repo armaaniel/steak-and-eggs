@@ -70,7 +70,6 @@ A Float stores 0.1 as 0.1000000000000000055511151231257827…, so `0.1 + 0.2 == 
   - When the balance exactly equaled the cost, that disabled the button in 12–14% of cases (200,000 random trades per price shape). For example, 89 × 38.052373 came out as 3386.6611970000004 against a balance of 3386.661197.
   - `costExceedsBalance` now multiplies with big.js and rounds to 6 decimals the way the backend does. It also reads the cable's exponent-form prices.
   - Across the same 600,000 trades, it blocked none where the balance equaled the cost, and every one where the balance was a millionth short.
-- **Open:** the mobile app's buy button still multiplies floats.
 
 ### 2. Silent rounding (scale)
 
@@ -147,7 +146,7 @@ How each layer handles them now:
   | JSON `2.7` | 2 | 422 |
   | `"010"` | 10 | 10 (base 10, so it isn't read as octal 8) |
 
-  The spa and the mobile app only send digits, so only direct API callers were affected.
+  The spa only sends digits, so only direct API callers were affected.
 
 ### 9. Decisions made on imprecise values
 
@@ -201,7 +200,6 @@ At every hop a new feature adds, answer:
 ## Still open
 
 - The ledger query hasn't been run against prod, so any drift from before 2026-12-13 is unknown.
-- The mobile app's buy button multiplies floats (fault 1).
 - The spa has no test framework. `costExceedsBalance` was verified with a one-off script, not a test that runs in CI.
 - `rake record` fails a whole batch on one overflow (fault 4).
 
