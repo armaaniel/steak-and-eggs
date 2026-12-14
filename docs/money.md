@@ -179,11 +179,13 @@ join lateral (
   from transactions t
   where t.user_id = u.id
 ) l on true
-where u.balance <> l.ledger
-order by abs(u.balance - l.ledger) desc;
+where u.balance is distinct from l.ledger
+order by abs(u.balance - l.ledger) desc nulls first;
 ```
 
-`transaction_type` is 0 Deposit, 1 Withdraw, 2 Buy, 3 Sell.
+- `transaction_type` is 0 Deposit, 1 Withdraw, 2 Buy, 3 Sell.
+- `users.balance` can be NULL. `<>` would skip a NULL balance; `is distinct from` lists it.
+- **Run against prod on 2026-12-14:** 949 users, none drifted, none with a NULL balance. So the rounding-twice bug (fault 3) never actually hit a prod account before it was fixed.
 
 ## Checklist for new money code
 
@@ -199,7 +201,6 @@ At every hop a new feature adds, answer:
 
 ## Still open
 
-- The ledger query hasn't been run against prod, so any drift from before 2026-12-13 is unknown.
 - The spa has no test framework. `costExceedsBalance` was verified with a one-off script, not a test that runs in CI.
 - `rake record` fails a whole batch on one overflow (fault 4).
 
