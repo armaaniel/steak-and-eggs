@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_13_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_180000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -55,6 +55,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_180000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["run_id"], name: "index_concurrency_runs_on_run_id", unique: true
+    t.check_constraint "deposit <> 'NaN'::numeric", name: "deposit_not_nan"
+    t.check_constraint "price <> 'NaN'::numeric", name: "price_not_nan"
+    t.check_constraint "price_after <> 'NaN'::numeric", name: "price_after_not_nan"
   end
 
   create_table "deploys", force: :cascade do |t|
@@ -138,6 +141,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_180000) do
     t.decimal "portfolio_value", precision: 19, scale: 6, null: false
     t.index ["user_id", "date"], name: "index_portfolio_records_on_user_id_and_date", unique: true
     t.index ["user_id"], name: "index_portfolio_records_on_user_id"
+    t.check_constraint "portfolio_value <> 'NaN'::numeric", name: "portfolio_value_not_nan"
     t.check_constraint "portfolio_value >= 0::numeric", name: "portfolio_value_non_negative"
   end
 
@@ -150,6 +154,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_180000) do
     t.decimal "average_price", precision: 13, scale: 6, null: false
     t.index ["user_id", "symbol"], name: "index_positions_on_user_id_and_symbol", unique: true
     t.index ["user_id"], name: "index_positions_on_user_id"
+    t.check_constraint "average_price <> 'NaN'::numeric", name: "average_price_not_nan"
     t.check_constraint "average_price > 0::numeric", name: "average_price_positive"
     t.check_constraint "shares > 0", name: "shares_positive"
   end
@@ -223,9 +228,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_180000) do
     t.decimal "market_price", precision: 13, scale: 6, null: false
     t.decimal "average_price", precision: 13, scale: 6
     t.index ["user_id"], name: "index_transactions_on_user_id"
+    t.check_constraint "average_price <> 'NaN'::numeric", name: "average_price_not_nan"
+    t.check_constraint "market_price <> 'NaN'::numeric", name: "market_price_not_nan"
     t.check_constraint "market_price >= 0::numeric", name: "market_price_non_negative"
     t.check_constraint "quantity > 0", name: "quantity_positive"
+    t.check_constraint "realized_pnl <> 'NaN'::numeric", name: "realized_pnl_not_nan"
     t.check_constraint "transaction_type = ANY (ARRAY[0, 1, 2, 3])", name: "valid_transaction_type"
+    t.check_constraint "value <> 'NaN'::numeric", name: "value_not_nan"
     t.check_constraint "value > 0::numeric", name: "value_positive"
   end
 
@@ -234,6 +243,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_13_180000) do
     t.decimal "balance", precision: 19, scale: 6, default: "0.0"
     t.string "username", limit: 20, null: false
     t.index "lower((username)::text)", name: "index_users_on_LOWER_username", unique: true
+    t.check_constraint "balance <> 'NaN'::numeric", name: "balance_not_nan"
     t.check_constraint "balance >= 0::numeric", name: "balance_non_negative"
   end
 
