@@ -36,6 +36,7 @@ class UsersController < ApplicationController
   def deposit
     amount = BigDecimal(params[:amount])
     return render(json: {error: "Invalid amount"}, status: 422) if params[:amount].nil? || amount <= 0
+    return render(json: {error: "Amount can have at most 2 decimal places"}, status: 422) if amount.round(2) != amount
 
     UserService.deposit(amount:amount, user_id:@current_user.id)
     head(:ok)
@@ -48,6 +49,7 @@ class UsersController < ApplicationController
   def withdraw
     amount = BigDecimal(params[:amount])
     return render(json: {error: "Invalid amount"}, status: 422) if params[:amount].nil? || amount <= 0
+    return render(json: {error: "Amount can have at most 2 decimal places"}, status: 422) if amount.round(2) != amount
 
     UserService.withdraw(amount:amount, user_id:@current_user.id)
     head(:ok)

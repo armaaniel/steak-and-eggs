@@ -94,6 +94,22 @@ RSpec.describe("Users", type: :request) do
       expect(user.reload.balance).to(eq(10500))
     end
 
+    it "accepts an amount with 2 decimal places" do
+      post "/deposit", params: { amount: "500.25" }, headers: headers
+
+      expect(response).to(have_http_status(200))
+      expect(user.reload.balance).to(eq(BigDecimal("10500.25")))
+    end
+
+    it "returns 422 when amount has more than 2 decimal places" do
+      post "/deposit", params: { amount: "1.00005" }, headers: headers
+
+      expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("Amount can have at most 2 decimal places"))
+      expect(user.reload.balance).to(eq(10000))
+      expect(Transaction.where(user: user).count).to(eq(0))
+    end
+
     it "returns 422 when amount is zero" do
       post "/deposit", params: { amount: "0" }, headers: headers
 
@@ -173,6 +189,15 @@ RSpec.describe("Users", type: :request) do
 
       expect(response).to(have_http_status(200))
       expect(user.reload.balance).to(eq(9500))
+    end
+
+    it "returns 422 when amount has more than 2 decimal places" do
+      post "/withdraw", params: { amount: "1.00005" }, headers: headers
+
+      expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("Amount can have at most 2 decimal places"))
+      expect(user.reload.balance).to(eq(10000))
+      expect(Transaction.where(user: user).count).to(eq(0))
     end
 
     it "returns 422 when amount is zero" do
