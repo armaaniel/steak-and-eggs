@@ -81,6 +81,28 @@ RSpec.describe("Stocks", type: :request) do
       expect(JSON.parse(response.body)["error"]).to(eq("Invalid quantity"))
     end
 
+    it "returns 422 instead of guessing when quantity isn't a whole number" do
+      ["1.9", "1e3", "5abc", "0x10"].each do |quantity|
+        post "/stocks/TSLA/buy", params: { quantity: quantity }, headers: headers
+
+        expect(response).to(have_http_status(422))
+        expect(JSON.parse(response.body)["error"]).to(eq("Invalid quantity"))
+      end
+
+      post "/stocks/TSLA/buy", params: { quantity: 2.7 }.to_json, headers: headers.merge("CONTENT_TYPE" => "application/json")
+
+      expect(response).to(have_http_status(422))
+      expect(user.reload.balance).to(eq(10000))
+      expect(Transaction.where(user_id: user.id)).to(be_empty)
+    end
+
+    it "reads a quantity with a leading zero as base 10" do
+      post "/stocks/TSLA/buy", params: { quantity: "010" }, headers: headers
+
+      expect(response).to(have_http_status(201))
+      expect(JSON.parse(response.body)["quantity"]).to(eq(10))
+    end
+
     it "returns 422 on insufficient funds without reporting it to sentry" do
       user.update!(balance: 1)
       expect(Sentry).not_to(receive(:capture_exception))
@@ -137,6 +159,18 @@ RSpec.describe("Stocks", type: :request) do
 
       expect(response).to(have_http_status(422))
       expect(JSON.parse(response.body)["error"]).to(eq("Invalid quantity"))
+    end
+
+    it "returns 422 instead of guessing when quantity isn't a whole number" do
+      ["1.9", "1e3", "5abc", "0x10"].each do |quantity|
+        post "/stocks/TSLA/sell", params: { quantity: quantity }, headers: headers
+
+        expect(response).to(have_http_status(422))
+        expect(JSON.parse(response.body)["error"]).to(eq("Invalid quantity"))
+      end
+
+      expect(Position.find_by(user_id: user.id, symbol: "TSLA").shares).to(eq(20))
+      expect(Transaction.where(user_id: user.id)).to(be_empty)
     end
 
     it "returns 422 on insufficient shares without reporting it to sentry" do

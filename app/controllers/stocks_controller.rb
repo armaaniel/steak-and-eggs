@@ -9,8 +9,8 @@ class StocksController < ApplicationController
   ])
 
   def buy
-    quantity = params[:quantity].to_i
-    return render(json: {error: "Invalid quantity"}, status: 422) if params[:quantity].blank? || quantity <= 0
+    quantity = Integer(params[:quantity].to_s, 10, exception: false)
+    return render(json: {error: "Invalid quantity"}, status: 422) unless quantity&.positive?
     raise MarketService::NotFoundError if @ticker.nil? || @ticker.delisted_at
 
     data = MarketService.buy(symbol:params[:symbol], user_id:@current_user.id, quantity:quantity)
@@ -29,8 +29,8 @@ class StocksController < ApplicationController
   end
 
   def sell
-    quantity = params[:quantity].to_i
-    return render(json: {error: "Invalid quantity"}, status: 422) if params[:quantity].blank? || quantity <= 0
+    quantity = Integer(params[:quantity].to_s, 10, exception: false)
+    return render(json: {error: "Invalid quantity"}, status: 422) unless quantity&.positive?
 
     data = MarketService.sell(symbol:params[:symbol], user_id:@current_user.id, quantity:quantity)
 
