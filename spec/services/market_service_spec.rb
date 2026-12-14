@@ -76,6 +76,20 @@ RSpec.describe(MarketService) do
       }.to(raise_error(StandardError))
     end
 
+    it("raises before locking anything when the stock price is NaN or Infinity") do
+      expect(User).not_to(receive(:lock))
+
+      ["NaN", "Infinity"].each do |price|
+        allow(RedisService).to(receive(:safe_get).with("price:TSLA").and_return(price))
+
+        expect {
+          MarketService.buy(symbol: "TSLA", quantity: 10, user_id: user.id)
+        }.to(raise_error(StandardError))
+      end
+
+      expect(user.reload.balance).to(eq(10000))
+    end
+
     it("invalidates cache") do
       expect(CacheService).to(receive(:invalidate_user).with(user_id: user.id, positions: true))
 
@@ -198,6 +212,21 @@ RSpec.describe(MarketService) do
       expect {
         MarketService.sell(symbol: "TSLA", quantity: 10, user_id: user.id)
       }.to(raise_error(StandardError))
+    end
+
+    it("raises before locking anything when the stock price is NaN or Infinity") do
+      expect(User).not_to(receive(:lock))
+
+      ["NaN", "Infinity"].each do |price|
+        allow(RedisService).to(receive(:safe_get).with("price:TSLA").and_return(price))
+
+        expect {
+          MarketService.sell(symbol: "TSLA", quantity: 10, user_id: user.id)
+        }.to(raise_error(StandardError, "Unable to fetch Stock Price for TSLA"))
+      end
+
+      expect(user.reload.balance).to(eq(10000))
+      expect(position.reload.shares).to(eq(20))
     end
 
     it("invalidates cache") do

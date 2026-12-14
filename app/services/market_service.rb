@@ -33,7 +33,7 @@ class MarketService
     ActiveSupport::Notifications.instrument("MarketService.buy.datacat") do
       stock_string = RedisService.safe_get("price:#{symbol}")
       stock_price = BigDecimal(stock_string || "0")
-      raise(StandardError) if stock_price <=0
+      raise(StandardError) unless stock_price.finite? && stock_price > 0
 
       trade_value = (quantity*stock_price).round(6)
       transaction = nil
@@ -72,7 +72,7 @@ class MarketService
     ActiveSupport::Notifications.instrument("MarketService.sell.datacat") do
       stock_string = RedisService.safe_get("price:#{symbol}")
       stock_price = BigDecimal(stock_string || "0")
-      raise(StandardError, "Unable to fetch Stock Price for #{symbol}") if stock_price <=0
+      raise(StandardError, "Unable to fetch Stock Price for #{symbol}") unless stock_price.finite? && stock_price > 0
 
       trade_value = (quantity*stock_price).round(6)
       transaction = nil
