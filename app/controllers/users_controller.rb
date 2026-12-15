@@ -1,5 +1,6 @@
 class UsersController < ApplicationController
   before_action(:verify_token, except: [:login, :signup, :demo])
+  before_action(:read_idempotency_key, only: [:deposit, :withdraw])
 
   def login
     user = UserService.authenticate(username: params[:username], password: params[:password])
@@ -38,9 +39,12 @@ class UsersController < ApplicationController
     return render(json: {error: "Invalid amount"}, status: 422) unless amount&.finite? && amount > 0
     return render(json: {error: "Amount can have at most 2 decimal places"}, status: 422) if amount.round(2) != amount
 
-    UserService.deposit(amount:amount, user_id:@current_user.id)
+    UserService.deposit(amount:amount, user_id:@current_user.id, idempotency_key:@idempotency_key)
     head(:ok)
 
+  rescue Transaction::IdempotencyKeyReusedError => e
+    record_error(e)
+    render(json: {error: "This idempotency key was already used for a different request"}, status: 422)
   rescue => e
     report_error(e)
     render(json: {error: 'Deposit failed, please try again'}, status: 422)
@@ -51,9 +55,12 @@ class UsersController < ApplicationController
     return render(json: {error: "Invalid amount"}, status: 422) unless amount&.finite? && amount > 0
     return render(json: {error: "Amount can have at most 2 decimal places"}, status: 422) if amount.round(2) != amount
 
-    UserService.withdraw(amount:amount, user_id:@current_user.id)
+    UserService.withdraw(amount:amount, user_id:@current_user.id, idempotency_key:@idempotency_key)
     head(:ok)
 
+  rescue Transaction::IdempotencyKeyReusedError => e
+    record_error(e)
+    render(json: {error: "This idempotency key was already used for a different request"}, status: 422)
   rescue => e
     report_error(e)
     render(json: {error: 'Withdraw failed, please retry'}, status: 422)

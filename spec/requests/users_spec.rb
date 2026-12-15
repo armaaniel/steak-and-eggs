@@ -145,6 +145,42 @@ RSpec.describe("Users", type: :request) do
       expect(Transaction.where(user: user).count).to(eq(0))
     end
 
+    it "deposits once when the same idempotency key is sent twice" do
+      retry_headers = headers.merge("Idempotency-Key" => SecureRandom.uuid)
+
+      2.times { post "/deposit", params: { amount: "500" }, headers: retry_headers }
+
+      expect(response).to(have_http_status(200))
+      expect(user.reload.balance).to(eq(10500))
+      expect(Transaction.where(user: user, transaction_type: "Deposit").count).to(eq(1))
+    end
+
+    it "returns 422 without depositing when an idempotency key comes back with a different amount" do
+      retry_headers = headers.merge("Idempotency-Key" => SecureRandom.uuid)
+
+      post "/deposit", params: { amount: "500" }, headers: retry_headers
+      post "/deposit", params: { amount: "600" }, headers: retry_headers
+
+      expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("This idempotency key was already used for a different request"))
+      expect(user.reload.balance).to(eq(10500))
+    end
+
+    it "returns 422 without depositing when the idempotency key isn't a UUID" do
+      post "/deposit", params: { amount: "500" }, headers: headers.merge("Idempotency-Key" => "not-a-uuid")
+
+      expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("Invalid idempotency key"))
+      expect(Transaction.where(user: user)).to(be_empty)
+    end
+
+    it "treats deposits without a key, or with different keys, as separate deposits" do
+      2.times { post "/deposit", params: { amount: "100" }, headers: headers }
+      2.times { post "/deposit", params: { amount: "100" }, headers: headers.merge("Idempotency-Key" => SecureRandom.uuid) }
+
+      expect(user.reload.balance).to(eq(10400))
+    end
+
     it "returns 401 without auth token" do
       post "/deposit", params: { amount: "500" }
 
@@ -248,6 +284,44 @@ RSpec.describe("Users", type: :request) do
 
       expect(response).to(have_http_status(422))
       expect(JSON.parse(response.body)["error"]).to(include("failed"))
+    end
+
+    it "withdraws once when the same idempotency key is sent twice" do
+      retry_headers = headers.merge("Idempotency-Key" => SecureRandom.uuid)
+
+      2.times { post "/withdraw", params: { amount: "500" }, headers: retry_headers }
+
+      expect(response).to(have_http_status(200))
+      expect(user.reload.balance).to(eq(9500))
+      expect(Transaction.where(user: user, transaction_type: "Withdraw").count).to(eq(1))
+    end
+
+    it "answers a retry of a withdrawal that emptied the account with success, not a failure" do
+      retry_headers = headers.merge("Idempotency-Key" => SecureRandom.uuid)
+
+      2.times { post "/withdraw", params: { amount: "10000" }, headers: retry_headers }
+
+      expect(response).to(have_http_status(200))
+      expect(user.reload.balance).to(eq(0))
+    end
+
+    it "returns 422 without withdrawing when a deposit's idempotency key comes back as a withdrawal" do
+      key = SecureRandom.uuid
+      Transaction.create!(user: user, symbol: "USD", quantity: 1, value: 500, transaction_type: "Deposit", market_price: 1, idempotency_key: key)
+
+      post "/withdraw", params: { amount: "500" }, headers: headers.merge("Idempotency-Key" => key)
+
+      expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("This idempotency key was already used for a different request"))
+      expect(user.reload.balance).to(eq(10000))
+    end
+
+    it "returns 422 without withdrawing when the idempotency key isn't a UUID" do
+      post "/withdraw", params: { amount: "500" }, headers: headers.merge("Idempotency-Key" => "not-a-uuid")
+
+      expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("Invalid idempotency key"))
+      expect(Transaction.where(user: user)).to(be_empty)
     end
 
     it "returns 401 without auth token" do

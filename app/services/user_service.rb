@@ -16,16 +16,17 @@ class UserService
     end
   end
 
-  def self.deposit(amount:, user_id:)
+  def self.deposit(amount:, user_id:, idempotency_key: nil)
     ActiveSupport::Notifications.instrument("UserService.deposit.datacat") do
       ActiveRecord::Base.transaction do
         user = User.lock.find(user_id)
+        next if Transaction.for_idempotency_key(user_id: user_id, key: idempotency_key, transaction_type: 'Deposit', value: amount)
 
         user.balance += amount
         user.save!
 
         Transaction.create!(symbol:'USD', quantity: 1, value: amount, transaction_type: 'Deposit', user: user,
-        market_price: 1.00)
+        market_price: 1.00, idempotency_key: idempotency_key)
 
         record = PortfolioRecord.find_or_initialize_by(user: user, date:Date.current)
 
@@ -36,17 +37,18 @@ class UserService
     end
   end
 
-  def self.withdraw(amount:, user_id:)
+  def self.withdraw(amount:, user_id:, idempotency_key: nil)
     ActiveSupport::Notifications.instrument("UserService.withdraw.datacat") do
       ActiveRecord::Base.transaction do
         user = User.lock.find(user_id)
+        next if Transaction.for_idempotency_key(user_id: user_id, key: idempotency_key, transaction_type: 'Withdraw', value: amount)
 
         raise StandardError if user.balance < amount
         user.balance -= amount
         user.save!
 
         Transaction.create!(symbol:'USD', quantity: 1, value: amount, transaction_type:'Withdraw', user: user,
-        market_price: 1.00)
+        market_price: 1.00, idempotency_key: idempotency_key)
 
         record = PortfolioRecord.find_or_initialize_by(user: user, date:Date.current)
 
