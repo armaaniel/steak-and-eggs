@@ -29,17 +29,23 @@ class MarketService
   LIVE_TTL = 2.seconds
   SECOND_MS = 1000
 
-  def self.buy(symbol:, quantity:, user_id:)
+  def self.buy(symbol:, quantity:, user_id:, idempotency_key: nil)
     ActiveSupport::Notifications.instrument("MarketService.buy.datacat") do
+      earlier_buy = -> { Transaction.for_idempotency_key(user_id: user_id, key: idempotency_key, transaction_type: 'Buy', symbol: symbol, quantity: quantity) }
+      transaction = earlier_buy.call
+      next buy_result(transaction) if transaction
+
       stock_string = RedisService.safe_get("price:#{symbol}")
       stock_price = BigDecimal(stock_string || "0")
       raise(StandardError) unless stock_price.finite? && stock_price > 0
 
       trade_value = (quantity*stock_price).round(6)
-      transaction = nil
 
       ActiveRecord::Base.transaction do
         user = User.lock.find(user_id)
+        transaction = earlier_buy.call
+        next if transaction
+
         position = Position.lock.find_by(user_id:user_id, symbol: symbol)
 
         raise(InsufficientFundsError) if user.balance < trade_value
@@ -57,16 +63,21 @@ class MarketService
             Position.create!(user: user, symbol: symbol, shares: quantity, average_price:new_average)
           end
           transaction = Transaction.create!(symbol: symbol, quantity: quantity, value: trade_value, transaction_type: 'Buy', user: user,
-          market_price:stock_price, average_price:new_average)
+          market_price:stock_price, average_price:new_average, idempotency_key: idempotency_key)
           
           end
           CacheService.invalidate_user(user_id: user_id, positions: true)
 
-          {symbol: transaction.symbol, quantity: transaction.quantity, value: transaction.value,
-            market_price: transaction.market_price}
+          buy_result(transaction)
           
         end
       end
+
+  def self.buy_result(transaction)
+    {symbol: transaction.symbol, quantity: transaction.quantity, value: transaction.value,
+      market_price: transaction.market_price}
+  end
+  private_class_method :buy_result
 
   def self.sell(symbol:, quantity:, user_id:)
     ActiveSupport::Notifications.instrument("MarketService.sell.datacat") do

@@ -137,8 +137,27 @@ RSpec.describe(MarketService) do
       expect(Transaction.find_by(symbol: "TSLA", user_id: user.id).market_price).to(eq(BigDecimal("1500000.25")))
       expect(user.reload.balance).to(eq(BigDecimal("499999.75")))
     end
+
+    it("returns the buy a simultaneous retry committed after the first key check, instead of buying again") do
+      key = SecureRandom.uuid
+      other = nil
+      other_started = false
+      allow(RedisService).to(receive(:safe_get).with("price:TSLA")) do
+        unless other_started
+          other_started = true
+          other = MarketService.buy(symbol: "TSLA", quantity: 1, user_id: user.id, idempotency_key: key)
+        end
+        "100"
+      end
+
+      result = MarketService.buy(symbol: "TSLA", quantity: 1, user_id: user.id, idempotency_key: key)
+
+      expect(result).to(eq(other))
+      expect(Transaction.where(user_id: user.id, idempotency_key: key).count).to(eq(1))
+      expect(user.reload.balance).to(eq(9900))
+    end
   end
-  
+
   describe("sell") do
     let!(:position) { Position.create!(user_id: user.id, symbol: "TSLA", shares: 20, average_price: 80) }
 

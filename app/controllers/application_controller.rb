@@ -1,6 +1,7 @@
 class ApplicationController < ActionController::API
   SYNTHETIC_SOURCES = %w[canary load concurrency deploy].freeze
   RESULTS = %w[pass fail].freeze
+  IDEMPOTENCY_KEY = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/
   def verify_token
     token = request.headers['authToken']
     return render(json: {error: 'No Token'}, status: 401) unless token
@@ -19,6 +20,13 @@ class ApplicationController < ActionController::API
   end
 
   private
+
+  def read_idempotency_key
+    @idempotency_key = request.headers['Idempotency-Key'].presence
+    return if @idempotency_key.nil? || @idempotency_key.match?(IDEMPOTENCY_KEY)
+
+    render(json: {error: 'Invalid idempotency key'}, status: 422)
+  end
 
   def record_error(e)
     @error = e

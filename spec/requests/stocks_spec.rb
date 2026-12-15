@@ -103,6 +103,63 @@ RSpec.describe("Stocks", type: :request) do
       expect(JSON.parse(response.body)["quantity"]).to(eq(10))
     end
 
+    it "buys once when the same idempotency key is sent twice, and answers the retry with the first trade" do
+      retry_headers = headers.merge("Idempotency-Key" => SecureRandom.uuid)
+
+      post "/stocks/TSLA/buy", params: { quantity: 5 }, headers: retry_headers
+      first = response.body
+
+      allow(RedisService).to(receive(:safe_get).with("price:TSLA").and_return("110"))
+      post "/stocks/TSLA/buy", params: { quantity: 5 }, headers: retry_headers
+
+      expect(response).to(have_http_status(201))
+      expect(response.body).to(eq(first))
+      expect(Transaction.where(user_id: user.id, transaction_type: "Buy").count).to(eq(1))
+      expect(user.reload.balance).to(eq(9500))
+      expect(Position.find_by(user_id: user.id, symbol: "TSLA").shares).to(eq(5))
+    end
+
+    it "answers a retry with the first trade even when the price is unavailable" do
+      retry_headers = headers.merge("Idempotency-Key" => SecureRandom.uuid)
+
+      post "/stocks/TSLA/buy", params: { quantity: 5 }, headers: retry_headers
+      first = response.body
+
+      allow(RedisService).to(receive(:safe_get).with("price:TSLA").and_return(nil))
+      post "/stocks/TSLA/buy", params: { quantity: 5 }, headers: retry_headers
+
+      expect(response).to(have_http_status(201))
+      expect(response.body).to(eq(first))
+    end
+
+    it "returns 422 without trading when an idempotency key comes back with a different order" do
+      retry_headers = headers.merge("Idempotency-Key" => SecureRandom.uuid)
+
+      post "/stocks/TSLA/buy", params: { quantity: 5 }, headers: retry_headers
+      post "/stocks/TSLA/buy", params: { quantity: 6 }, headers: retry_headers
+
+      expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("This idempotency key was already used for a different order"))
+      expect(Transaction.where(user_id: user.id, transaction_type: "Buy").count).to(eq(1))
+      expect(user.reload.balance).to(eq(9500))
+    end
+
+    it "returns 422 without trading when the idempotency key isn't a UUID" do
+      post "/stocks/TSLA/buy", params: { quantity: 5 }, headers: headers.merge("Idempotency-Key" => "not-a-uuid")
+
+      expect(response).to(have_http_status(422))
+      expect(JSON.parse(response.body)["error"]).to(eq("Invalid idempotency key"))
+      expect(Transaction.where(user_id: user.id)).to(be_empty)
+    end
+
+    it "treats requests without a key, or with different keys, as separate orders" do
+      2.times { post "/stocks/TSLA/buy", params: { quantity: 1 }, headers: headers }
+      2.times { post "/stocks/TSLA/buy", params: { quantity: 1 }, headers: headers.merge("Idempotency-Key" => SecureRandom.uuid) }
+
+      expect(Transaction.where(user_id: user.id, transaction_type: "Buy").count).to(eq(4))
+      expect(user.reload.balance).to(eq(9600))
+    end
+
     it "returns 422 on insufficient funds without reporting it to sentry" do
       user.update!(balance: 1)
       expect(Sentry).not_to(receive(:capture_exception))

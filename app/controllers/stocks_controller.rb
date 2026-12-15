@@ -7,19 +7,23 @@ class StocksController < ApplicationController
     :get_market_data,
     :get_stock_price
   ])
+  before_action(:read_idempotency_key, only: [:buy])
 
   def buy
     quantity = Integer(params[:quantity].to_s, 10, exception: false)
     return render(json: {error: "Invalid quantity"}, status: 422) unless quantity&.positive?
     raise MarketService::NotFoundError if @ticker.nil? || @ticker.delisted_at
 
-    data = MarketService.buy(symbol:params[:symbol], user_id:@current_user.id, quantity:quantity)
+    data = MarketService.buy(symbol:params[:symbol], user_id:@current_user.id, quantity:quantity, idempotency_key:@idempotency_key)
 
     render(json: data, status: 201)
 
   rescue MarketService::InsufficientFundsError => e
     record_error(e)
     render(json: {error: "Insufficient funds for this transaction"}, status: 422)
+  rescue Transaction::IdempotencyKeyReusedError => e
+    record_error(e)
+    render(json: {error: "This idempotency key was already used for a different order"}, status: 422)
   rescue MarketService::NotFoundError => e
     record_error(e)
     render(json: {error: "This stock is no longer listed"}, status: 404)

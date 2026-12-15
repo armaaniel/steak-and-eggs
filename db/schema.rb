@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_180000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_14_190000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -227,6 +227,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_180000) do
     t.decimal "realized_pnl", precision: 19, scale: 6
     t.decimal "market_price", precision: 13, scale: 6, null: false
     t.decimal "average_price", precision: 13, scale: 6
+    t.uuid "idempotency_key"
+    t.index ["user_id", "idempotency_key"], name: "index_transactions_on_user_id_and_idempotency_key", unique: true
     t.index ["user_id"], name: "index_transactions_on_user_id"
     t.check_constraint "average_price <> 'NaN'::numeric", name: "average_price_not_nan"
     t.check_constraint "market_price <> 'NaN'::numeric", name: "market_price_not_nan"

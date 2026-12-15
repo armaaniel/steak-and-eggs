@@ -1,4 +1,6 @@
 class Transaction < ApplicationRecord
+  class IdempotencyKeyReusedError < StandardError; end
+
   belongs_to(:user)
   validates(:quantity, :value, :transaction_type, :symbol, presence: true)
   validates(:quantity, :value, numericality: { greater_than: 0 })
@@ -12,6 +14,16 @@ class Transaction < ApplicationRecord
     Sell:3
 
   })
+
+  def self.for_idempotency_key(user_id:, key:, **request)
+    return nil if key.nil?
+
+    earlier = find_by(user_id: user_id, idempotency_key: key)
+    return nil if earlier.nil?
+    raise(IdempotencyKeyReusedError) unless request.all? { |attribute, value| earlier.public_send(attribute) == value }
+
+    earlier
+  end
 
   def self.get(user_id:)
     ActiveSupport::Notifications.instrument("Transaction.get.datacat") do
