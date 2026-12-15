@@ -96,7 +96,7 @@ Names: SQL uses Rails' query name, with the statement in `sql`. Rails' `SCHEMA` 
 
 - **None.** Every traced request records and stores its spans, load tests included.
 - **The trace row is never sampled.** Percentiles and the load-test join (`request_id`, `gap`) need every request.
-- **Sampling load traffic was planned and not built.** It was meant to keep tracing's CPU cost off a test that measures CPU, but spans' cost measured since is within a run's noise (see Cost).
+- **Sampling load traffic was planned and not built.** It was meant to keep tracing's CPU cost off a test that measures CPU. Spans' own cost turned out to be within a run's noise, but the whole tracer's isn't (see Cost).
 
 ### Privacy
 
@@ -120,11 +120,19 @@ The user's request always wins, and the trace is best effort.
 
 ### Cost
 
-- **Spans added no measurable CPU on top of the trace row.** Stockprice at 50 req/s used 17.3% CPU on a Graviton4 task in the Nov 29 autoscale runs, against 17.1–17.5% in October's runs, which wrote the same trace row without spans.
+- **The whole tracer costs about 0.6 ms of CPU per request** (Dec 15, stockprice, Graviton4):
+
+  | Rate | Tracing on | Tracing off | Tracer |
+  |---|---|---|---|
+  | 50 req/s | 31.5–32.5% | 18.6–19.8% | 0.64 ms per request |
+  | 100 req/s | 52.9–54.8% | 31.4–31.7% | 0.55 ms per request |
+
+- **How it was measured:** `DATACAT_TRACING=off` skips the listener and the flush thread at boot, and the off run stored 0 traces. Changing it starts a new task, so on and off ran on different Graviton4 tasks. The on number matched on four tasks (Dec 14 and 15), but off was measured on one. ECS's CloudWatch CPU matched the per-second sampler within a point.
+- **Only runs on the same chip, close in time, compare.** On Dec 15, stockprice at 50 req/s with tracing on was 37.3% on Graviton2, 39.3% on Graviton3 and 30.7–32.5% on Graviton4. Graviton4 read 17.1% on Nov 29, so a chip's numbers can also move over weeks without a code change.
+- **Spans added no measurable CPU on top of the trace row, as of Nov 29.** Stockprice at 50 req/s used 17.1% CPU in the Nov 29 23:17 UTC autoscale run (CloudWatch, its one full minute at 50 req/s, on a Graviton4 task), against 17.1–17.5% in October's runs, which wrote the same trace row without spans.
 - **Per span, measured locally:** announcing a Redis command costs about 4 µs of CPU, and shaping a statement 10–18 µs, so about 0.15 ms for a buy's 11 queries. Shaping runs after the span's clock stops, so it isn't counted in the span.
 - **Spans were only measured on a light route.** Stockprice records a handful of spans and a buy about 25, so a buy's cost is estimated from the per-span numbers.
-- **The whole tracer was last measured in September,** on the old tracing with 10 Puma threads. At 50 req/s, CPU was 29.8% with tracing commented out, 61.4% with a `Trace.create!` per request, and 40.1% with batched inserts.
-- **Measuring it again needs tracing off and on in one task.** CPU at 50 req/s ranges about 2.5× across Fargate's chips (Graviton2 36.9%, Graviton4 17.3%). An environment variable can't do this, because changing one starts a new task, so it needs a runtime switch.
+- **The whole tracer was first measured in September,** on the old tracing with 10 Puma threads. At 50 req/s, CPU was 29.8% with tracing commented out, 61.4% with a `Trace.create!` per request, and 40.1% with batched inserts.
 
 ### Build and verify
 
@@ -141,7 +149,7 @@ Each step is its own commit, and nothing is pushed until every step has been rev
 7. A check that the spans nest back to the root before they're stored.
 8. GraphQL fields and the real panel.
 9. Sampling for load traffic. Not built, because spans' cost turned out to be within a run's noise.
-10. The cost in production. Spans' share was answered by the Nov 29 autoscale runs; the whole tracer's wasn't (see Cost).
+10. The cost in production. Spans' share was answered by the Nov 29 autoscale runs, and the whole tracer's by an off and on pair on Dec 15 (see Cost).
 
 ## Options not chosen
 
@@ -149,7 +157,7 @@ Each step is its own commit, and nothing is pushed until every step has been rev
 |---|---|
 | A `spans` table, one row per span | It pays off only for questions about individual spans across traces. Under load it means ~25× more inserted rows, about 7,500 a second at 300 rps. |
 | `jsonb` for `spans` | It's bigger (4,456 vs 3,409 bytes for a buy's 25 spans) and only faster for querying inside. Spans are written once and read whole. |
-| Sampling load traffic, at the root or after the request | Spans' cost is within a run's noise, so there's nothing to keep off a test that measures CPU. |
+| Sampling load traffic, at the root or after the request | Spans' own cost is within a run's noise. The whole tracer's isn't (see Cost and Open questions). |
 | Keeping the `used_*` flags | They're claimed by the code, not observed. |
 | Timing middleware in pass 1 | It needs the root outside Rails for well under a millisecond on most requests. Left for pass 2. |
 
@@ -165,7 +173,7 @@ Each step is its own commit, and nothing is pushed until every step has been rev
 
 ## Open questions
 
-- What the whole tracer costs today, and the overhead budget.
+- The overhead budget. The tracer adds about 0.6 ms of CPU per request, and whether that's acceptable, or load traffic should be sampled, is undecided.
 
 ## Revisit when
 
