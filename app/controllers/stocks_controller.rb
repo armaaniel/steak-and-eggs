@@ -7,7 +7,7 @@ class StocksController < ApplicationController
     :get_market_data,
     :get_stock_price
   ])
-  before_action(:read_idempotency_key, only: [:buy])
+  before_action(:read_idempotency_key, only: [:buy, :sell])
 
   def buy
     quantity = Integer(params[:quantity].to_s, 10, exception: false)
@@ -36,13 +36,16 @@ class StocksController < ApplicationController
     quantity = Integer(params[:quantity].to_s, 10, exception: false)
     return render(json: {error: "Invalid quantity"}, status: 422) unless quantity&.positive?
 
-    data = MarketService.sell(symbol:params[:symbol], user_id:@current_user.id, quantity:quantity)
+    data = MarketService.sell(symbol:params[:symbol], user_id:@current_user.id, quantity:quantity, idempotency_key:@idempotency_key)
 
     render(json: data, status: 201)
 
   rescue MarketService::InsufficientSharesError => e
     record_error(e)
     render(json: {error: "Insufficient shares for this transaction"}, status: 422)
+  rescue Transaction::IdempotencyKeyReusedError => e
+    record_error(e)
+    render(json: {error: "This idempotency key was already used for a different order"}, status: 422)
   rescue => e
     report_error(e)
     render(json:{error:"Service temporarily unavailable"}, status:503)

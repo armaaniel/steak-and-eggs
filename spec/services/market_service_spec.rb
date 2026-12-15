@@ -266,8 +266,28 @@ RSpec.describe(MarketService) do
       expect(result[:realized_pnl]).to(eq(3000))
       expect(user.reload.balance).to(eq(16000))
     end
+
+    it("returns the sale a simultaneous retry committed after the first key check, instead of selling again") do
+      key = SecureRandom.uuid
+      other = nil
+      other_started = false
+      allow(RedisService).to(receive(:safe_get).with("price:TSLA")) do
+        unless other_started
+          other_started = true
+          other = MarketService.sell(symbol: "TSLA", quantity: 5, user_id: user.id, idempotency_key: key)
+        end
+        "100"
+      end
+
+      result = MarketService.sell(symbol: "TSLA", quantity: 5, user_id: user.id, idempotency_key: key)
+
+      expect(result).to(eq(other))
+      expect(Transaction.where(user_id: user.id, idempotency_key: key).count).to(eq(1))
+      expect(position.reload.shares).to(eq(15))
+      expect(user.reload.balance).to(eq(10500))
+    end
   end
-  
+
   describe("marketprice") do
     it("returns price and open from cache") do
       allow(RedisService).to(receive(:safe_mget).with("price:TSLA", "open:TSLA").and_return(["100", "95"]))

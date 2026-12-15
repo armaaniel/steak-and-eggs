@@ -79,17 +79,23 @@ class MarketService
   end
   private_class_method :buy_result
 
-  def self.sell(symbol:, quantity:, user_id:)
+  def self.sell(symbol:, quantity:, user_id:, idempotency_key: nil)
     ActiveSupport::Notifications.instrument("MarketService.sell.datacat") do
+      earlier_sell = -> { Transaction.for_idempotency_key(user_id: user_id, key: idempotency_key, transaction_type: 'Sell', symbol: symbol, quantity: quantity) }
+      transaction = earlier_sell.call
+      next sell_result(transaction) if transaction
+
       stock_string = RedisService.safe_get("price:#{symbol}")
       stock_price = BigDecimal(stock_string || "0")
       raise(StandardError, "Unable to fetch Stock Price for #{symbol}") unless stock_price.finite? && stock_price > 0
 
       trade_value = (quantity*stock_price).round(6)
-      transaction = nil
 
       ActiveRecord::Base.transaction do
         user = User.lock.find(user_id)
+        transaction = earlier_sell.call
+        next if transaction
+
         position = Position.lock.find_by(user_id:user_id, symbol: symbol)
 
         raise(InsufficientSharesError) if position.nil? || position.shares < quantity
@@ -106,15 +112,20 @@ class MarketService
           position.update!(shares: position.shares - quantity)
         end
         transaction = Transaction.create!(symbol:symbol, quantity:quantity, value:trade_value, transaction_type:'Sell', user: user,
-        realized_pnl: realized_pnl, market_price:stock_price, average_price:avg_price)
+        realized_pnl: realized_pnl, market_price:stock_price, average_price:avg_price, idempotency_key: idempotency_key)
         
         end
         CacheService.invalidate_user(user_id: user_id, positions: true)
 
-        {symbol: transaction.symbol, quantity: transaction.quantity, value: transaction.value, realized_pnl: transaction.realized_pnl,
-          market_price: transaction.market_price}
+        sell_result(transaction)
       end
     end
+
+  def self.sell_result(transaction)
+    {symbol: transaction.symbol, quantity: transaction.quantity, value: transaction.value, realized_pnl: transaction.realized_pnl,
+      market_price: transaction.market_price}
+  end
+  private_class_method :sell_result
 
   def self.marketprice(symbol:)
     ActiveSupport::Notifications.instrument("MarketService.marketprice.datacat") do
