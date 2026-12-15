@@ -4,7 +4,7 @@ Rails.application.config.after_initialize do
   AbstractController::Callbacks.prepend(Datacat::CallbackEvents)
   ActionController::Renderers.prepend(Datacat::RenderEvents)
 
-  next if Rails.env.test?
+  next if Rails.env.test? || ENV['DATACAT_TRACING'] == 'off'
 
   Thread.new do
     loop do
