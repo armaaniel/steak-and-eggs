@@ -13,7 +13,7 @@ Price ingestion: [steak-and-eggs-ingester](https://github.com/armaaniel/steak-an
 ## Highlights
 
 - **A streaming price pipeline** with two halves that deploy and fail independently. The ingester holds Polygon's WebSocket and writes to Valkey, and Rails pushes each price to clients over ActionCable.
-- **Money stays correct in five layers.** Transactions, row locks taken in a fixed order, model validations and database check constraints all overlap, with `BigDecimal` and `decimal(17,4)` for exact math.
+- **Money stays correct in five layers.** Transactions, row locks taken in a fixed order, model validations and database check constraints all overlap, with `BigDecimal` and `numeric(19,6)` for exact math. Idempotency keys make a retried trade return the original instead of running twice.
 - **Three caching models,** each matched to how the data changes: continuous overwrite for streaming prices, TTL-only for data users can't change, and explicit invalidation for state they can.
 - **DataCat, with no external APM.** Every request writes a waterfall of its SQL, Redis and HTTP calls. A canary walks the full user journey every 5 minutes against a 99.5% SLO, and k6 load tests are joined to the server's traces by request ID.
 - **A measured ceiling:** about 308 requests a second on a quarter of a vCPU, and 3,500–4,000 WebSocket messages a second on the same task.
@@ -53,7 +53,11 @@ A trade updates the user's balance, the position row and a transaction record in
 4. **Model validations:** balance ≥ 0, shares > 0, quantity and value > 0, and case-insensitive username uniqueness.
 5. **Check constraints and unique indexes:** the same rules again in Postgres, so raw SQL, `update_columns` or a future rake task can't get around them.
 
-Every amount is a `BigDecimal` in Ruby and a `numeric` in Postgres: `(19,6)` for money and `(13,6)` for prices, because Polygon sends some prices with 6 decimals. Each trade's value is rounded once, so a trade can't make the balance drift from the sum of the user's transactions. Transactions record the market price at execution and realized P&L, and positions keep a weighted-average cost basis. Every place a number enters, gets converted or gets rounded, and the faults found at each, are in [docs/money.md](docs/money.md).
+Every amount is a `BigDecimal` in Ruby and a `numeric` in Postgres: `(19,6)` for money and `(13,6)` for prices, because Polygon sends some prices with 6 decimals. Each trade's value is rounded once, so a trade can't make the balance drift from the sum of the user's transactions. Transactions record the market price at execution and realized P&L, and positions keep a weighted-average cost basis.
+
+**A retry can't run a trade twice.** When a response is lost, the client can't tell whether the trade went through, so it sends it again. Every buy, sell, deposit and withdrawal takes an `Idempotency-Key` header. The key is stored on the transaction row, in the same database transaction as the trade, with a unique index on `(user_id, idempotency_key)`. A retry with the same key gets the original response back, and a key reused for a different request gets a 422. The SPA keeps each order's key until it gets a definitive answer, and offers Try again when an order isn't confirmed.
+
+Every place a number enters, gets converted or gets rounded, the faults found at each, and every setting that was chosen are in [docs/money.md](docs/money.md).
 
 ### Caching
 
@@ -146,6 +150,8 @@ Terraform provisions all of it: the VPC, ECS Fargate on ARM64 (the app and the i
 
 RSpec covers models, services, requests, channels, GraphQL, rake tasks and the tracing code. The tests cover:
 - buy and sell correctness: balance debits, position creation and removal, weighted-average recalculation, and realized P&L including losses
+- idempotency: a retry returns the original result, including one that arrives while the first is still running, and a reused key is rejected
+- the schema itself: every `numeric` column rejects NaN, and the idempotency key's unique index holds, checked directly against Postgres
 - domain error mapping
 - Redis cache behavior: hits, misses, TTLs and invalidation
 - graceful degradation on `Redis::BaseError`
