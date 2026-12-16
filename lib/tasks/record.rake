@@ -23,8 +23,9 @@ task record: :environment do
         balance = users[user_id].balance
 
         aum = positions.inject(balance) do |acc, position|
-          price = BigDecimal(price_hash[position.symbol] || "0")
-          acc + (price * position.shares)
+          price = price_hash[position.symbol]
+          raise(PortfolioRecord::MissingPrice, position.symbol) unless price
+          acc + (BigDecimal(price) * position.shares)
         end
 
         { user_id: user_id, date: Date.current, portfolio_value: aum }

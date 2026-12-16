@@ -53,4 +53,18 @@ RSpec.describe("record") do
     expect(PortfolioRecord.find_by(user: user)).to(be_nil)
     expect(JobRun.last.status).to(eq("failed"))
   end
+
+  it("skips a user and reports the symbol instead of valuing a position at zero when its price is missing") do
+    other = create(:user, balance: 500)
+    Position.create!(user: user, symbol: "AAPL", shares: 2, average_price: 100)
+    Position.create!(user: user, symbol: "MSFT", shares: 1, average_price: 300)
+    allow(REDIS).to(receive(:mget)) { |*keys| keys.map { |key| { "price:AAPL" => "150" }[key] } }
+    allow(Sentry).to(receive(:capture_exception))
+
+    expect { run }.to(raise_error(JobRun::PartialFailure, "0 batches and 1 users weren't recorded"))
+
+    expect(PortfolioRecord.find_by(user: user)).to(be_nil)
+    expect(PortfolioRecord.find_by(user: other).portfolio_value).to(eq(500))
+    expect(Sentry).to(have_received(:capture_exception).with(an_instance_of(PortfolioRecord::MissingPrice).and(having_attributes(message: "MSFT"))))
+  end
 end
